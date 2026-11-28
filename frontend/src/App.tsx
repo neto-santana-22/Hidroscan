@@ -1,4 +1,3 @@
-
 import { useState, type FormEvent } from 'react'
 import './App.css'
 import MainLayout from './layouts/MainLayout'
@@ -30,6 +29,7 @@ function App() {
     }
   }
 
+<<<<<<< HEAD
   if (isLoading) {
     return (
       <main className="login-page">
@@ -46,6 +46,11 @@ function App() {
         </section>
       </main>
     )
+=======
+  // Enquanto o frontend verifica se já existe uma sessão, não mostra nada.
+  if (isLoading) {
+    return <main className="login-page" aria-busy="true" />
+>>>>>>> integracao-frontend-backend
   }
 
   if (isAuthenticated) {

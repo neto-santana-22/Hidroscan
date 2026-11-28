@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { getWorkOrders, updateWorkOrderStatus } from '../api/operations'
 import type { WorkOrder } from '../api/types'
@@ -67,7 +68,57 @@ function TechnicianOrdersPage() {
     useEffect(() => {
         loadOrders()
     }, [loadOrders])
+=======
+import { useEffect, useMemo, useState } from 'react'
 
+import { changeWorkOrderStatus, listWorkOrders } from '../api/operations'
+import {
+    formatDateTime,
+    priorityLabel,
+    workOrderStatusLabel,
+    type WorkOrder,
+    type WorkOrderStatus,
+} from '../api/types'
+
+import './TechnicianOrdersPage.css'
+
+// 'Todas' mostra tudo; os demais são os status da API.
+type StatusFilter = 'Todas' | WorkOrderStatus
+
+// Ordem em que os status aparecem nos selects.
+const statusOptions: WorkOrderStatus[] = ['pending', 'in_progress', 'completed', 'canceled']
+>>>>>>> integracao-frontend-backend
+
+// As classes CSS usam o texto em minúsculas, com hífen no lugar de espaço.
+// Ex.: "Em andamento" vira "em-andamento".
+function cssKey(label: string) {
+    return label.toLowerCase().replaceAll(' ', '-')
+}
+
+function errorMessage(err: unknown) {
+    return err instanceof Error ? err.message : 'Erro inesperado.'
+}
+
+function TechnicianOrdersPage() {
+    const [orders, setOrders] = useState<WorkOrder[]>([])
+    const [isLoading, setIsLoading] = useState(true)
+    const [loadError, setLoadError] = useState('')
+    const [actionError, setActionError] = useState('')
+    const [filter, setFilter] = useState<StatusFilter>('Todas')
+    // Guarda só o id da ordem aberta no modal; os dados vêm da lista.
+    const [selectedId, setSelectedId] = useState<number | null>(null)
+
+    // Busca as ordens do técnico assim que a tela abre.
+    useEffect(() => {
+        listWorkOrders()
+            .then((data) => setOrders(data.results))
+            .catch((err) => setLoadError(errorMessage(err)))
+            .finally(() => setIsLoading(false))
+    }, [])
+
+    const selectedOrder = orders.find((order) => order.id === selectedId) ?? null
+
+    // Lista filtrada pelo status escolhido no select.
     const filteredOrders = useMemo(
         () =>
             orders.filter((order) => {
@@ -77,6 +128,7 @@ function TechnicianOrdersPage() {
         [orders, filter],
     )
 
+    // Números mostrados nos cards de resumo.
     const counts = {
         total: orders.length,
         pending: orders.filter((order) => order.status === 'pending').length,
@@ -84,6 +136,7 @@ function TechnicianOrdersPage() {
         completed: orders.filter((order) => order.status === 'completed').length,
     }
 
+<<<<<<< HEAD
     async function handleUpdateStatus(id: number, targetLabel: WorkOrderStatusLabel) {
         const backendStatus = mapLabelToStatus(targetLabel)
         setIsUpdating(true)
@@ -133,6 +186,19 @@ function TechnicianOrdersPage() {
                 </div>
             </section>
         )
+=======
+    // Envia a troca de status para a API e atualiza a ordem na lista com a resposta.
+    async function updateStatus(id: number, status: WorkOrderStatus) {
+        setActionError('')
+        try {
+            const updated = await changeWorkOrderStatus(id, status)
+            setOrders((current) =>
+                current.map((order) => (order.id === id ? updated : order)),
+            )
+        } catch (err) {
+            setActionError(errorMessage(err))
+        }
+>>>>>>> integracao-frontend-backend
     }
 
     return (
@@ -175,26 +241,37 @@ function TechnicianOrdersPage() {
 
                 <select
                     value={filter}
-                    onChange={(event) =>
-                        setFilter(event.target.value as StatusFilter)
-                    }
+                    onChange={(event) => setFilter(event.target.value as StatusFilter)}
                     aria-label="Filtrar ordens por status"
                 >
                     <option value="Todas">Todas as ordens</option>
+<<<<<<< HEAD
                     <option value="Pendente">Pendentes</option>
                     <option value="Em andamento">Em andamento</option>
                     <option value="Concluída">Concluídas</option>
                     <option value="Cancelada">Canceladas</option>
+=======
+                    {statusOptions.map((status) => (
+                        <option key={status} value={status}>
+                            {workOrderStatusLabel[status]}
+                        </option>
+                    ))}
+>>>>>>> integracao-frontend-backend
                 </select>
             </div>
 
             <div className="technician-order-list">
-                {filteredOrders.length === 0 ? (
+                {isLoading ? (
+                    <div className="technician-empty">Carregando ordens...</div>
+                ) : loadError ? (
+                    <div className="technician-empty" role="alert">{loadError}</div>
+                ) : filteredOrders.length === 0 ? (
                     <div className="technician-empty">
                         Nenhuma ordem de serviço encontrada para este filtro.
                     </div>
                 ) : (
                     filteredOrders.map((order) => {
+<<<<<<< HEAD
                         const statusLabel = mapStatusToLabel(order.status)
                         return (
                             <article className="technician-order-card" key={order.id}>
@@ -203,26 +280,59 @@ function TechnicianOrdersPage() {
                                         <span className="technician-order-id">OS-{String(order.id).padStart(4, '0')}</span>
                                     </div>
 
+=======
+                        const priority = priorityLabel[order.priority]
+                        const status = workOrderStatusLabel[order.status]
+
+                        return (
+                            <article className="technician-order-card" key={order.id}>
+                                <div className="technician-order-card__main">
+                                    <div className="technician-order-card__top">
+                                        <span className="technician-order-id">OS-{order.id}</span>
+
+                                        <span className={`technician-priority technician-priority--${cssKey(priority)}`}>
+                                            {priority}
+                                        </span>
+                                    </div>
+
+>>>>>>> integracao-frontend-backend
                                     <h3>{order.title}</h3>
                                     <p>{order.description}</p>
 
                                     <div className="technician-order-meta">
+<<<<<<< HEAD
                                         <span>Ocorrência vinculada: #{order.occurrence}</span>
                                         <span>Aberta em: {formatDate(order.created_at)}</span>
                                         {order.completed_at && <span>Concluída em: {formatDate(order.completed_at)}</span>}
+=======
+                                        <span>Ocorrência: #{order.occurrence}</span>
+                                        <span>Prazo: {formatDateTime(order.due_at)}</span>
+>>>>>>> integracao-frontend-backend
                                     </div>
                                 </div>
 
                                 <div className="technician-order-card__actions">
+<<<<<<< HEAD
                                     <span
                                         className={`technician-status technician-status--${order.status}`}
                                     >
                                         {statusLabel}
+=======
+                                    <span className={`technician-status technician-status--${cssKey(status)}`}>
+                                        {status}
+>>>>>>> integracao-frontend-backend
                                     </span>
 
                                     <button
                                         type="button"
+<<<<<<< HEAD
                                         onClick={() => setSelectedOrder(order)}
+=======
+                                        onClick={() => {
+                                            setActionError('')
+                                            setSelectedId(order.id)
+                                        }}
+>>>>>>> integracao-frontend-backend
                                     >
                                         Ver detalhes
                                     </button>
@@ -237,8 +347,9 @@ function TechnicianOrdersPage() {
                 <div
                     className="technician-modal-backdrop"
                     onMouseDown={(event) => {
+                        // Fecha o modal só se o clique foi no fundo escuro, não dentro dele.
                         if (event.target === event.currentTarget) {
-                            setSelectedOrder(null)
+                            setSelectedId(null)
                         }
                     }}
                 >
@@ -250,18 +361,23 @@ function TechnicianOrdersPage() {
                     >
                         <div className="technician-modal__header">
                             <div>
+<<<<<<< HEAD
                                 <span className="technician-order-id">
                                     OS-{String(selectedOrder.id).padStart(4, '0')}
                                 </span>
                                 <h2 id="technician-order-modal-title">
                                     {selectedOrder.title}
                                 </h2>
+=======
+                                <span className="technician-order-id">OS-{selectedOrder.id}</span>
+                                <h2 id="technician-order-modal-title">{selectedOrder.title}</h2>
+>>>>>>> integracao-frontend-backend
                             </div>
 
                             <button
                                 type="button"
                                 className="technician-modal__close"
-                                onClick={() => setSelectedOrder(null)}
+                                onClick={() => setSelectedId(null)}
                                 aria-label="Fechar detalhes"
                             >
                                 ×
@@ -276,6 +392,7 @@ function TechnicianOrdersPage() {
                                 <dd>#{selectedOrder.occurrence}</dd>
                             </div>
                             <div>
+<<<<<<< HEAD
                                 <dt>Técnico responsável</dt>
                                 <dd>{selectedOrder.technician_name || 'Atribuído a você'}</dd>
                             </div>
@@ -292,12 +409,29 @@ function TechnicianOrdersPage() {
                         <label htmlFor="technician-order-status">
                             Atualizar status da ordem
                         </label>
+=======
+                                <dt>Prioridade</dt>
+                                <dd>{priorityLabel[selectedOrder.priority]}</dd>
+                            </div>
+                            <div>
+                                <dt>Prazo</dt>
+                                <dd>{formatDateTime(selectedOrder.due_at)}</dd>
+                            </div>
+                            <div>
+                                <dt>Data de abertura</dt>
+                                <dd>{formatDateTime(selectedOrder.created_at)}</dd>
+                            </div>
+                        </dl>
+
+                        <label htmlFor="technician-order-status">Atualizar status</label>
+>>>>>>> integracao-frontend-backend
 
                         <select
                             id="technician-order-status"
                             disabled={isUpdating}
                             value={mapStatusToLabel(selectedOrder.status)}
                             onChange={(event) =>
+<<<<<<< HEAD
                                 handleUpdateStatus(
                                     selectedOrder.id,
                                     event.target.value as WorkOrderStatusLabel,
@@ -309,6 +443,21 @@ function TechnicianOrdersPage() {
                             <option value="Concluída">Concluída</option>
                             <option value="Cancelada">Cancelada</option>
                         </select>
+=======
+                                updateStatus(selectedOrder.id, event.target.value as WorkOrderStatus)
+                            }
+                        >
+                            {statusOptions.map((status) => (
+                                <option key={status} value={status}>
+                                    {workOrderStatusLabel[status]}
+                                </option>
+                            ))}
+                        </select>
+
+                        {actionError && (
+                            <p className="technician-modal__notice" role="alert">{actionError}</p>
+                        )}
+>>>>>>> integracao-frontend-backend
                     </section>
                 </div>
             )}
