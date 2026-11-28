@@ -1,4 +1,4 @@
-export type UserRole = 'morador' | 'tecnico'
+export type UserRole = 'morador' | 'operador' | 'tecnico' | 'administrador'
 
 export interface User {
     id: number
@@ -16,6 +16,8 @@ export interface AuthContextData {
     user: User | null
     isAuthenticated: boolean
     isLoading: boolean
+    sessionError: string
+    retrySession: () => void
     login: (credentials: LoginCredentials) => Promise<void>
     logout: () => Promise<void>
 }

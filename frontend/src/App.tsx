@@ -4,7 +4,7 @@ import MainLayout from './layouts/MainLayout'
 import { useAuth } from './contexts/AuthContext'
 
 function App() {
-  const { isAuthenticated, isLoading, login } = useAuth()
+  const { isAuthenticated, isLoading, sessionError, retrySession, login } = useAuth()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -29,10 +29,10 @@ function App() {
     }
   }
 
-<<<<<<< HEAD
-  if (isLoading) {
+  // Enquanto o frontend verifica se já existe uma sessão, não mostra a tela de login.
+  if (isLoading || sessionError) {
     return (
-      <main className="login-page">
+      <main className="login-page" aria-busy={isLoading}>
         <header className="login-header">
           <a className="brand" href="/" aria-label="Hidroscan - início">
             <span className="brand__icon">H</span>
@@ -41,16 +41,18 @@ function App() {
         </header>
         <section className="login-content">
           <div className="login-card" style={{ textAlign: 'center', padding: '3rem 1.5rem' }}>
-            <p>Carregando sessão...</p>
+            {isLoading ? <p>Carregando sessão...</p> : (
+              <>
+                <p className="login-error" role="alert">{sessionError}</p>
+                <button className="login-submit" type="button" onClick={retrySession}>
+                  Tentar novamente
+                </button>
+              </>
+            )}
           </div>
         </section>
       </main>
     )
-=======
-  // Enquanto o frontend verifica se já existe uma sessão, não mostra nada.
-  if (isLoading) {
-    return <main className="login-page" aria-busy="true" />
->>>>>>> integracao-frontend-backend
   }
 
   if (isAuthenticated) {

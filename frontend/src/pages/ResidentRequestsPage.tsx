@@ -1,10 +1,8 @@
-<<<<<<< HEAD
-import { useEffect, useState, useCallback, type FormEvent } from 'react'
-=======
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 
-import { ApiError } from '../api/client'
-import { createResidentRequest, listProperties, listResidentRequests } from '../api/operations'
+import { ApiClientError } from '../api/client'
+import { getProperties } from '../api/monitoring'
+import { createResidentRequest, getResidentRequests } from '../api/operations'
 import {
     formatDateTime,
     residentRequestCategoryLabel,
@@ -14,43 +12,9 @@ import {
     type ResidentRequestCategory,
     type ResidentRequestStatus,
 } from '../api/types'
->>>>>>> integracao-frontend-backend
-
-import { getProperties } from '../api/monitoring'
-import { createResidentRequest, getResidentRequests } from '../api/operations'
-import type { Property, ResidentRequest } from '../api/types'
+import PaginatedList from '../components/PaginatedList'
 import './ResidentRequestsPage.css'
 
-<<<<<<< HEAD
-function formatDate(isoString: string): string {
-    try {
-        const d = new Date(isoString)
-        return d.toLocaleDateString('pt-BR')
-    } catch {
-        return isoString
-    }
-}
-
-function mapStatusLabel(status: string): string {
-    switch (status) {
-        case 'open':
-            return 'Aberta'
-        case 'under_review':
-            return 'Em análise'
-        case 'completed':
-            return 'Concluída'
-        case 'canceled':
-            return 'Cancelada'
-        default:
-            return status
-    }
-}
-
-function ResidentRequestsPage() {
-    const [property, setProperty] = useState<Property | null>(null)
-    const [requests, setRequests] = useState<ResidentRequest[]>([])
-    const [category, setCategory] = useState('Vazamento')
-=======
 // 'Todas' mostra tudo; os demais são os status da API.
 type StatusFilter = 'Todas' | ResidentRequestStatus
 
@@ -59,7 +23,7 @@ const categories = Object.keys(residentRequestCategoryLabel) as ResidentRequestC
 const statuses = Object.keys(residentRequestStatusLabel) as ResidentRequestStatus[]
 
 function errorMessage(err: unknown) {
-    return err instanceof ApiError || err instanceof Error ? err.message : 'Erro inesperado.'
+    return err instanceof ApiClientError || err instanceof Error ? err.message : 'Erro inesperado.'
 }
 
 function ResidentRequestsPage() {
@@ -71,88 +35,38 @@ function ResidentRequestsPage() {
     // Campos do formulário de nova solicitação.
     const [propertyId, setPropertyId] = useState<number | ''>('')
     const [category, setCategory] = useState<ResidentRequestCategory>('leak')
->>>>>>> integracao-frontend-backend
     const [description, setDescription] = useState('')
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [formError, setFormError] = useState('')
     const [feedback, setFeedback] = useState('')
-    const [isSubmitting, setIsSubmitting] = useState(false)
-    const [isLoading, setIsLoading] = useState(true)
-    const [error, setError] = useState<string | null>(null)
 
-<<<<<<< HEAD
+    const [filter, setFilter] = useState<StatusFilter>('Todas')
+
     const loadData = useCallback(async () => {
         setIsLoading(true)
-        setError(null)
+        setLoadError('')
         try {
-            const [propsData, reqsData] = await Promise.all([
-                getProperties(),
+            const [reqsData, propsData] = await Promise.all([
                 getResidentRequests(),
+                getProperties(),
             ])
-            if (propsData.length > 0) {
-                setProperty(propsData[0])
-            }
             setRequests(reqsData)
+            setProperties(propsData)
+            if (propsData.length > 0) {
+                setPropertyId(propsData[0].id)
+            }
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Erro ao carregar solicitações.')
+            setLoadError(errorMessage(err))
         } finally {
             setIsLoading(false)
         }
     }, [])
 
-    useEffect(() => {
-        loadData()
-    }, [loadData])
-
-    async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault()
-        if (!property) {
-            setFeedback('Nenhum imóvel disponível para registrar a solicitação.')
-            return
-        }
-
-        setIsSubmitting(true)
-        setFeedback('')
-
-        try {
-            const created = await createResidentRequest({
-                property: property.id,
-                title: category,
-                description: description.trim(),
-            })
-
-            setRequests((previous) => [created, ...previous])
-            setDescription('')
-            setCategory('Vazamento')
-            setFeedback(`Solicitação SOL-${String(created.id).padStart(4, '0')} registrada com sucesso no sistema.`)
-        } catch (err) {
-            setFeedback(err instanceof Error ? err.message : 'Erro ao registrar solicitação.')
-        } finally {
-            setIsSubmitting(false)
-        }
-    }
-
-    const filteredRequests = requests.filter((request) => {
-        if (filter === 'Todas') return true
-        return mapStatusLabel(request.status) === filter
-    })
-=======
-    const [filter, setFilter] = useState<StatusFilter>('Todas')
-
     // Busca as solicitações e os imóveis ao abrir a tela.
     // Se o morador tiver só um imóvel, ele já fica selecionado.
     useEffect(() => {
-        Promise.all([listResidentRequests(), listProperties()])
-            .then(([requestData, propertyData]) => {
-                setRequests(requestData.results)
-                setProperties(propertyData.results)
-                if (propertyData.results.length > 0) {
-                    setPropertyId(propertyData.results[0].id)
-                }
-            })
-            .catch((err) => setLoadError(errorMessage(err)))
-            .finally(() => setIsLoading(false))
-    }, [])
+        loadData()
+    }, [loadData])
 
     // Envia a nova solicitação e adiciona o retorno no topo da lista.
     async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -167,7 +81,7 @@ function ResidentRequestsPage() {
             const created = await createResidentRequest({
                 property: propertyId,
                 category,
-                description,
+                description: description.trim(),
             })
             setRequests((previous) => [created, ...previous])
             setDescription('')
@@ -184,7 +98,8 @@ function ResidentRequestsPage() {
     const filteredRequests = requests.filter(
         (request) => filter === 'Todas' || request.status === filter,
     )
->>>>>>> integracao-frontend-backend
+
+    const selectedProperty = properties.find((p) => p.id === propertyId) ?? null
 
     if (isLoading) {
         return (
@@ -202,7 +117,7 @@ function ResidentRequestsPage() {
         )
     }
 
-    if (error) {
+    if (loadError) {
         return (
             <div className="resident-requests">
                 <header className="resident-requests__heading">
@@ -212,7 +127,7 @@ function ResidentRequestsPage() {
                     </div>
                 </header>
                 <div className="state-card state-card--error">
-                    <p>{error}</p>
+                    <p role="alert">{loadError}</p>
                     <button className="retry-button" type="button" onClick={() => loadData()}>
                         Tentar novamente
                     </button>
@@ -228,8 +143,8 @@ function ResidentRequestsPage() {
                     <span className="resident-requests__eyebrow">ÁREA DO MORADOR / SOLICITAÇÕES</span>
                     <h1>Minhas solicitações</h1>
                     <p>
-                        {property
-                            ? `Registre ocorrências e acompanhe seus atendimentos para ${property.name}.`
+                        {selectedProperty
+                            ? `Registre ocorrências e acompanhe seus atendimentos para ${selectedProperty.name}.`
                             : 'Registre ocorrências e acompanhe seus atendimentos.'}
                     </p>
                 </div>
@@ -293,12 +208,6 @@ function ResidentRequestsPage() {
                         <p className="resident-requests__feedback" role="alert">{formError}</p>
                     )}
 
-<<<<<<< HEAD
-                    <button
-                        type="submit"
-                        className="resident-requests__submit"
-                        disabled={isSubmitting || !property}
-=======
                     {feedback && (
                         <p className="resident-requests__feedback" role="status">{feedback}</p>
                     )}
@@ -307,7 +216,6 @@ function ResidentRequestsPage() {
                         type="submit"
                         className="resident-requests__submit"
                         disabled={isSubmitting || propertyId === ''}
->>>>>>> integracao-frontend-backend
                     >
                         {isSubmitting ? 'Registrando...' : 'Registrar solicitação'}
                     </button>
@@ -318,9 +226,7 @@ function ResidentRequestsPage() {
                 <div className="resident-requests__list-heading">
                     <div>
                         <h2>Solicitações registradas</h2>
-                        <p>
-                            {isLoading ? 'Carregando...' : `${filteredRequests.length} registro(s) encontrado(s).`}
-                        </p>
+                        <p>{filteredRequests.length} registro(s) encontrado(s).</p>
                     </div>
 
                     <select
@@ -329,75 +235,43 @@ function ResidentRequestsPage() {
                         onChange={(event) => setFilter(event.target.value as StatusFilter)}
                     >
                         <option value="Todas">Todas</option>
-<<<<<<< HEAD
-                        <option value="Aberta">Abertas</option>
-                        <option value="Em análise">Em análise</option>
-                        <option value="Concluída">Concluídas</option>
-                        <option value="Cancelada">Canceladas</option>
-=======
                         {statuses.map((value) => (
                             <option key={value} value={value}>
                                 {residentRequestStatusLabel[value]}
                             </option>
                         ))}
->>>>>>> integracao-frontend-backend
                     </select>
                 </div>
 
                 <div className="resident-requests__list">
-<<<<<<< HEAD
-                    {filteredRequests.length > 0 ? (
-                        filteredRequests.map((request) => (
-                            <article className="resident-request-item" key={request.id}>
-                                <div>
-                                    <strong>{request.title}</strong>
-                                    <span>
-                                        SOL-{String(request.id).padStart(4, '0')} · Registrada em {formatDate(request.created_at)}
-                                    </span>
-                                    {request.resolution && (
-                                        <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--color-text-secondary)' }}>
-                                            Resolução: {request.resolution}
-                                        </p>
-                                    )}
-                                </div>
-
-                                <span
-                                    className={`resident-request-item__status resident-request-item__status--${request.status}`}
-                                >
-                                    {mapStatusLabel(request.status)}
-                                </span>
-                            </article>
-                        ))
-=======
-                    {loadError ? (
-                        <p className="resident-requests__empty" role="alert">{loadError}</p>
-                    ) : filteredRequests.length === 0 && !isLoading ? (
+                    {filteredRequests.length === 0 ? (
                         <p className="resident-requests__empty">Nenhuma solicitação encontrada.</p>
->>>>>>> integracao-frontend-backend
                     ) : (
-                        filteredRequests.map((request) => {
-                            const status = residentRequestStatusLabel[request.status]
-                            return (
-                                <article className="resident-request-item" key={request.id}>
-                                    <div>
-                                        <strong>{residentRequestCategoryLabel[request.category]}</strong>
-                                        <span>
-                                            #{request.id} · Registrada em {formatDateTime(request.created_at)}
-                                        </span>
-                                        <p>{request.description}</p>
-                                        {request.resolution && (
-                                            <p><em>Parecer: {request.resolution}</em></p>
-                                        )}
-                                    </div>
+                        <PaginatedList items={filteredRequests} key={filter}>
+                            {(visibleItems) => visibleItems.map((request) => {
+                                const status = residentRequestStatusLabel[request.status]
+                                return (
+                                    <article className="resident-request-item" key={request.id}>
+                                        <div>
+                                            <strong>{residentRequestCategoryLabel[request.category]}</strong>
+                                            <span>
+                                                #{request.id} · Registrada em {formatDateTime(request.created_at)}
+                                            </span>
+                                            <p>{request.description}</p>
+                                            {request.resolution && (
+                                                <p><em>Parecer: {request.resolution}</em></p>
+                                            )}
+                                        </div>
 
-                                    <span
-                                        className={`resident-request-item__status resident-request-item__status--${request.status.replaceAll('_', '-')}`}
-                                    >
-                                        {status}
-                                    </span>
-                                </article>
-                            )
-                        })
+                                        <span
+                                            className={`resident-request-item__status resident-request-item__status--${request.status.replaceAll('_', '-')}`}
+                                        >
+                                            {status}
+                                        </span>
+                                    </article>
+                                )
+                            })}
+                        </PaginatedList>
                     )}
                 </div>
             </section>

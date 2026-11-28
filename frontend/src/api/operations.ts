@@ -1,12 +1,46 @@
 import { apiFetch } from './client'
-<<<<<<< HEAD
-import type { Alert, Device, Occurrence, PaginatedResponse, ResidentRequest, WorkOrder } from './types'
+import type {
+    Alert,
+    Device,
+    Occurrence,
+    PaginatedResponse,
+    Property,
+    ResidentRequest,
+    ResidentRequestCategory,
+    ResidentRequestStatus,
+    WorkOrder,
+    WorkOrderStatus,
+} from './types'
 
-export async function getAlerts(status?: string): Promise<Alert[]> {
+async function getAllPages<T>(endpoint: string): Promise<T[]> {
+    const items: T[] = []
+    let page: string | null = endpoint
+
+    while (page) {
+        const response: PaginatedResponse<T> | T[] = await apiFetch(page)
+        if (Array.isArray(response)) {
+            return items.concat(response)
+        }
+
+        items.push(...response.results)
+        page = null
+        if (response.next) {
+            // O DRF pode devolver o endereço do Django quando o acesso usa o proxy do Vite.
+            const nextPage = new URL(response.next, window.location.origin)
+            page = `${nextPage.pathname}${nextPage.search}`
+        }
+    }
+
+    return items
+}
+
+export function getAlerts(status?: string): Promise<Alert[]> {
     const query = status ? `?status=${encodeURIComponent(status)}` : ''
-    const response = await apiFetch<PaginatedResponse<Alert> | Alert[]>(`/api/alertas/${query}`)
-    if (Array.isArray(response)) return response
-    return response.results || []
+    return getAllPages<Alert>(`/api/alertas/${query}`)
+}
+
+export function listAlerts() {
+    return apiFetch<PaginatedResponse<Alert>>('/api/alertas/')
 }
 
 export async function acknowledgeAlert(alertId: number): Promise<Alert> {
@@ -21,14 +55,23 @@ export async function resolveAlert(alertId: number): Promise<Alert> {
     })
 }
 
-export async function getWorkOrders(): Promise<WorkOrder[]> {
-    const response = await apiFetch<PaginatedResponse<WorkOrder> | WorkOrder[]>('/api/ordens-servico/')
-    if (Array.isArray(response)) return response
-    return response.results || []
+export function getWorkOrders(): Promise<WorkOrder[]> {
+    return getAllPages<WorkOrder>('/api/ordens-servico/')
+}
+
+export function listWorkOrders() {
+    return apiFetch<PaginatedResponse<WorkOrder>>('/api/ordens-servico/')
 }
 
 export async function updateWorkOrderStatus(orderId: number, status: string): Promise<WorkOrder> {
     return await apiFetch<WorkOrder>(`/api/ordens-servico/${orderId}/status/`, {
+        method: 'POST',
+        body: JSON.stringify({ status }),
+    })
+}
+
+export function changeWorkOrderStatus(id: number, status: WorkOrderStatus) {
+    return apiFetch<WorkOrder>(`/api/ordens-servico/${id}/status/`, {
         method: 'POST',
         body: JSON.stringify({ status }),
     })
@@ -40,15 +83,18 @@ export async function getOccurrences(): Promise<Occurrence[]> {
     return response.results || []
 }
 
-export async function getResidentRequests(): Promise<ResidentRequest[]> {
-    const response = await apiFetch<PaginatedResponse<ResidentRequest> | ResidentRequest[]>('/api/solicitacoes/')
-    if (Array.isArray(response)) return response
-    return response.results || []
+export function getResidentRequests(): Promise<ResidentRequest[]> {
+    return getAllPages<ResidentRequest>('/api/solicitacoes/')
+}
+
+export function listResidentRequests() {
+    return apiFetch<PaginatedResponse<ResidentRequest> | ResidentRequest[]>('/api/solicitacoes/')
 }
 
 export async function createResidentRequest(data: {
     property: number
-    title: string
+    category?: ResidentRequestCategory
+    title?: string
     description: string
 }): Promise<ResidentRequest> {
     return await apiFetch<ResidentRequest>('/api/solicitacoes/', {
@@ -59,7 +105,7 @@ export async function createResidentRequest(data: {
 
 export async function updateResidentRequestStatus(
     requestId: number,
-    status: string,
+    status: ResidentRequestStatus,
     resolution?: string
 ): Promise<ResidentRequest> {
     return await apiFetch<ResidentRequest>(`/api/solicitacoes/${requestId}/status/`, {
@@ -68,81 +114,34 @@ export async function updateResidentRequestStatus(
     })
 }
 
-export async function getDevices(): Promise<Device[]> {
-    const response = await apiFetch<PaginatedResponse<Device> | Device[]>('/api/dispositivos/')
-    if (Array.isArray(response)) return response
-    return response.results || []
+export function listProperties() {
+    return apiFetch<PaginatedResponse<Property>>('/api/imoveis/')
 }
 
-export async function getDeviceValve(deviceId: number): Promise<{ device: number; valve_state: string; last_command_at?: string }> {
-    return await apiFetch<{ device: number; valve_state: string; last_command_at?: string }>(
-        `/api/dispositivos/${deviceId}/valvula/`
-    )
+export function getDevices(): Promise<Device[]> {
+    return getAllPages<Device>('/api/dispositivos/')
 }
 
-export async function commandValve(
-    deviceId: number,
-    action: 'open' | 'close',
-    reason: string
-): Promise<{ device: number; valve_state: string }> {
-    return await apiFetch<{ device: number; valve_state: string }>(
-        `/api/dispositivos/${deviceId}/valvula/`,
-        {
-            method: 'POST',
-            body: JSON.stringify({ action, reason }),
-        }
-    )
-}
-=======
-import type {
-    Alert,
-    Paginated,
-    Property,
-    ResidentRequest,
-    ResidentRequestCategory,
-    WorkOrder,
-    WorkOrderStatus,
-} from './types'
-
-// Lista os alertas que o técnico pode ver (a API já filtra pelo escopo da região).
-export function listAlerts() {
-    return apiFetch<Paginated<Alert>>('/api/alertas/')
+export function getDeviceValve(deviceId: number) {
+    return apiFetch<{ device: number; state: Device['valve_state'] }>(`/api/dispositivos/${deviceId}/valvula/`)
 }
 
-// Marca um alerta como reconhecido pelo técnico.
-export function acknowledgeAlert(id: number) {
-    return apiFetch<Alert>(`/api/alertas/${id}/reconhecer/`, { method: 'POST' })
+interface ValveCommandResult {
+    command: {
+        id: number
+        device: number
+        requested_by: number
+        action: 'open' | 'close'
+        reason: string
+        status: 'applied' | 'rejected'
+        requested_at: string
+    }
+    state: Device['valve_state']
 }
 
-// Lista as ordens de serviço. Para o técnico, a API devolve só as atribuídas a ele.
-export function listWorkOrders() {
-    return apiFetch<Paginated<WorkOrder>>('/api/ordens-servico/')
-}
-
-// Troca o status de uma ordem (ex.: de 'pending' para 'in_progress').
-export function changeWorkOrderStatus(id: number, status: WorkOrderStatus) {
-    return apiFetch<WorkOrder>(`/api/ordens-servico/${id}/status/`, {
+export function commandValve(deviceId: number, action: ValveCommandResult['command']['action'], reason: string) {
+    return apiFetch<ValveCommandResult>(`/api/dispositivos/${deviceId}/valvula/`, {
         method: 'POST',
-        body: { status },
+        body: JSON.stringify({ action, reason }),
     })
 }
-
-// Lista as solicitações do morador logado.
-export function listResidentRequests() {
-    return apiFetch<Paginated<ResidentRequest>>('/api/solicitacoes/')
-}
-
-// Cria uma nova solicitação para um dos imóveis do morador.
-export function createResidentRequest(payload: {
-    property: number
-    category: ResidentRequestCategory
-    description: string
-}) {
-    return apiFetch<ResidentRequest>('/api/solicitacoes/', { method: 'POST', body: payload })
-}
-
-// Lista os imóveis do morador, para ele escolher onde abrir a solicitação.
-export function listProperties() {
-    return apiFetch<Paginated<Property>>('/api/imoveis/')
-}
->>>>>>> integracao-frontend-backend

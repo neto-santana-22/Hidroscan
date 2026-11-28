@@ -1,18 +1,8 @@
-<<<<<<< HEAD
-import { useEffect, useState, type FormEvent } from 'react'
-=======
 import { useEffect, useState } from 'react'
->>>>>>> integracao-frontend-backend
 
-import { apiFetch } from '../api/client'
-import { type Paginated, type Property } from '../api/types'
-import { useAuth } from '../contexts/AuthContext'
-<<<<<<< HEAD
 import { getProperties } from '../api/monitoring'
-import type { Property } from '../api/types'
-=======
-
->>>>>>> integracao-frontend-backend
+import { type Property } from '../api/types'
+import { useAuth } from '../contexts/AuthContext'
 import './ResidentAccountPage.css'
 
 function errorMessage(err: unknown) {
@@ -22,55 +12,42 @@ function errorMessage(err: unknown) {
 function ResidentAccountPage() {
     // Nome e e-mail vêm de /api/auth/me/, guardados no AuthContext.
     const { user } = useAuth()
-<<<<<<< HEAD
-    const [property, setProperty] = useState<Property | null>(null)
-    const [name, setName] = useState(user?.name ?? '')
-    const [email] = useState(user?.email ?? '')
-    const [feedback, setFeedback] = useState('')
-=======
 
     // Imóveis do morador, vindos de /api/imoveis/ (a API já filtra pelo dono).
     const [properties, setProperties] = useState<Property[]>([])
     const [isLoading, setIsLoading] = useState(true)
     const [loadError, setLoadError] = useState('')
-
-    useEffect(() => {
-        apiFetch<Paginated<Property>>('/api/imoveis/')
-            .then((data) => setProperties(data.results))
-            .catch((err) => setLoadError(errorMessage(err)))
-            .finally(() => setIsLoading(false))
-    }, [])
->>>>>>> integracao-frontend-backend
+    const [loadAttempt, setLoadAttempt] = useState(0)
 
     useEffect(() => {
         let mounted = true
         getProperties()
-            .then((props) => {
-                if (mounted && props.length > 0) {
-                    setProperty(props[0])
-                }
+            .then((data) => {
+                if (mounted) setProperties(data)
             })
-            .catch(() => {
-                // silencioso
+            .catch((err) => {
+                if (mounted) setLoadError(errorMessage(err))
+            })
+            .finally(() => {
+                if (mounted) setIsLoading(false)
             })
         return () => {
             mounted = false
         }
-    }, [])
+    }, [loadAttempt])
+
+    function retryLoad() {
+        setIsLoading(true)
+        setLoadError('')
+        setLoadAttempt((attempt) => attempt + 1)
+    }
 
     if (!user) {
         return null
     }
 
-<<<<<<< HEAD
-    function handleSubmit(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault()
-        setFeedback('Os dados cadastrais de perfil são sincronizados com a sessão do sistema.')
-    }
-=======
     const name = user.name
     const email = user.email
->>>>>>> integracao-frontend-backend
 
     return (
         <div className="resident-account">
@@ -80,11 +57,7 @@ function ResidentAccountPage() {
                         ÁREA DO MORADOR / MINHA CONTA
                     </span>
                     <h1>Minha conta</h1>
-<<<<<<< HEAD
-                    <p>Consulte seus dados cadastrais e as unidades vinculadas ao seu perfil.</p>
-=======
                     <p>Consulte seus dados cadastrais e os imóveis vinculados.</p>
->>>>>>> integracao-frontend-backend
                 </div>
             </header>
 
@@ -106,37 +79,6 @@ function ResidentAccountPage() {
                     <p>Estes dados são gerenciados pelo administrador do sistema.</p>
                 </div>
 
-<<<<<<< HEAD
-                <form className="resident-account__form" onSubmit={handleSubmit}>
-                    <div className="resident-account__fields">
-                        <div className="resident-account__field">
-                            <label htmlFor="account-name">Nome completo</label>
-                            <input
-                                id="account-name"
-                                value={name}
-                                onChange={(event) => setName(event.target.value)}
-                                disabled
-                            />
-                        </div>
-
-                        <div className="resident-account__field">
-                            <label htmlFor="account-email">E-mail</label>
-                            <input
-                                id="account-email"
-                                type="email"
-                                value={email}
-                                disabled
-                            />
-                        </div>
-                    </div>
-
-                    {feedback && (
-                        <p className="resident-account__feedback" role="status">
-                            {feedback}
-                        </p>
-                    )}
-                </form>
-=======
                 <div className="resident-account__fields">
                     <div className="resident-account__field">
                         <label htmlFor="account-name">Nome completo</label>
@@ -148,7 +90,6 @@ function ResidentAccountPage() {
                         <input id="account-email" type="email" value={email} readOnly />
                     </div>
                 </div>
->>>>>>> integracao-frontend-backend
             </section>
 
             <section className="resident-account__panel">
@@ -157,29 +98,15 @@ function ResidentAccountPage() {
                     <p>Imóveis vinculados ao seu cadastro.</p>
                 </div>
 
-<<<<<<< HEAD
-                <div className="resident-account__unit">
-                    <div>
-                        <span>Identificação da unidade</span>
-                        <strong>{property ? property.name : 'Nenhum imóvel vinculado'}</strong>
-                    </div>
-
-                    <div>
-                        <span>Endereço</span>
-                        <strong>{property ? property.address : '—'}</strong>
-                    </div>
-
-                    <div>
-                        <span>Situação</span>
-                        <strong>{property ? (property.active ? 'Ativa' : 'Inativa') : '—'}</strong>
-                    </div>
-                </div>
-            </section>
-=======
                 {isLoading ? (
                     <p>Carregando imóveis...</p>
                 ) : loadError ? (
-                    <p role="alert">{loadError}</p>
+                    <div>
+                        <p role="alert">{loadError}</p>
+                        <button className="retry-button" type="button" onClick={retryLoad}>
+                            Tentar novamente
+                        </button>
+                    </div>
                 ) : properties.length === 0 ? (
                     <p>Nenhum imóvel vinculado à sua conta.</p>
                 ) : (
@@ -194,6 +121,11 @@ function ResidentAccountPage() {
                                 <span>Endereço</span>
                                 <strong>{property.address}</strong>
                             </div>
+
+                            <div>
+                                <span>Situação</span>
+                                <strong>{property.active ? 'Ativa' : 'Inativa'}</strong>
+                            </div>
                         </div>
                     ))
                 )}
@@ -202,7 +134,6 @@ function ResidentAccountPage() {
             <p className="resident-account__disclaimer">
                 Para alterar seus dados, procure a administração do sistema.
             </p>
->>>>>>> integracao-frontend-backend
         </div>
     )
 }

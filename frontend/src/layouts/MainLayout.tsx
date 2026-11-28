@@ -1,9 +1,8 @@
 import { useState, type ReactNode } from 'react'
+import { Navigate, useLocation } from 'react-router-dom'
 
 import Header from '../components/Header'
-import NavigationMenu, {
-    type PageName,
-} from '../components/NavigationMenu'
+import NavigationMenu from '../components/NavigationMenu'
 
 // Telas do morador
 import ResidentOverviewPage from '../pages/ResidentOverviewPage'
@@ -12,6 +11,7 @@ import ResidentHistoryPage from '../pages/ResidentHistoryPage'
 import ResidentNoticesPage from '../pages/ResidentNoticesPage'
 import ResidentRequestsPage from '../pages/ResidentRequestsPage'
 import ResidentAccountPage from '../pages/ResidentAccountPage'
+import OperationalRequestsPage from '../pages/OperationalRequestsPage'
 
 // Telas do técnico
 import TechnicianOrdersPage from '../pages/TechnicianOrdersPage'
@@ -19,9 +19,10 @@ import TechnicianEquipmentPage from '../pages/TechnicianEquipmentPage'
 import TechnicianHistoryPage from '../pages/TechnicianHistoryPage'
 import TechnicianAlertsPage from '../pages/TechnicianAlertsPage'
 import TechnicianProfilePage from '../pages/TechnicianProfilePage'
+import MonitoringPage from '../pages/MonitoringPage'
 
 import { useAuth } from '../contexts/AuthContext'
-import type { UserRole } from '../types/auth'
+import { navigationByRole } from './navigation'
 
 import './MainLayout.css'
 
@@ -29,31 +30,23 @@ interface MainLayoutProps {
     children?: ReactNode
 }
 
-// Tela que abre primeiro para cada perfil ao entrar no sistema.
-const initialPageByRole: Record<UserRole, PageName> = {
-    morador: 'Visão geral',
-    tecnico: 'Minhas ordens',
-}
-
 function MainLayout({ children }: MainLayoutProps) {
     const { user } = useAuth()
+    const { pathname } = useLocation()
 
     const [menuOpen, setMenuOpen] = useState(false)
-
-    const [activePage, setActivePage] = useState<PageName>(
-        user ? initialPageByRole[user.role] : 'Visão geral',
-    )
 
     if (!user) {
         return null
     }
 
-    const currentUserRole = user.role
-
-    function handleNavigate(page: PageName) {
-        setActivePage(page)
-        setMenuOpen(false)
+    const items = navigationByRole[user.role]
+    const normalizedPath = pathname.endsWith('/') ? pathname : `${pathname}/`
+    const currentItem = items.find((item) => item.path === normalizedPath)
+    if (!currentItem && !children) {
+        return <Navigate to={items[0].path} replace />
     }
+    const activePage = (currentItem ?? items[0]).label
 
     // Escolhe qual tela mostrar de acordo com o item selecionado no menu.
     function renderPage() {
@@ -62,6 +55,9 @@ function MainLayout({ children }: MainLayoutProps) {
         }
 
         switch (activePage) {
+            case 'Monitoramento':
+                return <MonitoringPage />
+
             // Perfil do morador
             case 'Visão geral':
                 return <ResidentOverviewPage />
@@ -77,6 +73,9 @@ function MainLayout({ children }: MainLayoutProps) {
 
             case 'Minhas solicitações':
                 return <ResidentRequestsPage />
+
+            case 'Solicitações':
+                return <OperationalRequestsPage />
 
             case 'Minha conta':
                 return <ResidentAccountPage />
@@ -96,22 +95,6 @@ function MainLayout({ children }: MainLayoutProps) {
 
             case 'Meu perfil':
                 return <TechnicianProfilePage />
-
-            // Telas que ainda não existem
-            default:
-                return (
-                    <section className="page-placeholder">
-                        <span className="page-placeholder__eyebrow">
-                            HIDROSCAN / {currentUserRole.toUpperCase()}
-                        </span>
-
-                        <h1>{activePage}</h1>
-
-                        <p>
-                            Este módulo será desenvolvido nas próximas etapas.
-                        </p>
-                    </section>
-                )
         }
     }
 
@@ -125,7 +108,8 @@ function MainLayout({ children }: MainLayoutProps) {
             <NavigationMenu
                 isOpen={menuOpen}
                 activePage={activePage}
-                onNavigate={handleNavigate}
+                items={items}
+                onNavigate={() => setMenuOpen(false)}
             />
 
             <main className="main-content">

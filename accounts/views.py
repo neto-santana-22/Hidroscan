@@ -1,8 +1,11 @@
 from django.contrib.auth import login, logout
+from django.db import transaction
+from django.db.models.deletion import ProtectedError
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
-from drf_spectacular.utils import extend_schema
-from rest_framework import status, viewsets
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
+from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
@@ -128,6 +131,24 @@ class UserViewSet(viewsets.ModelViewSet):
         user = serializer.save()
         register_audit(actor=self.request.user, action="user.updated", resource=user)
 
+    @extend_schema(
+        responses={
+            204: None,
+            409: inline_serializer(name="UserDeletionConflict", fields={"detail": serializers.CharField()}),
+        }
+    )
+    def destroy(self, request, *args, **kwargs):
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            return Response(
+                {"detail": "Não é possível excluir este usuário porque há registros vinculados a ele."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+    @transaction.atomic
     def perform_destroy(self, instance):
         register_audit(actor=self.request.user, action="user.deleted", resource=instance)
-        instance.delete()
+        deleted_count, _ = instance.delete()
+        if not deleted_count:
+            raise NotFound("Usuário não encontrado.")

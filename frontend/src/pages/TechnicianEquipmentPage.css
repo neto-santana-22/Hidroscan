@@ -165,3 +165,30 @@
         flex-direction: column;
     }
 }
+.valve-confirmation {
+    display: grid;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.valve-confirmation textarea {
+    min-height: 72px;
+    padding: 8px;
+    color: var(--color-text);
+    background: var(--color-background);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    font: inherit;
+    resize: vertical;
+}
+
+.valve-confirmation__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.valve-confirmation button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}

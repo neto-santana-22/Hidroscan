@@ -1,12 +1,15 @@
+from unittest.mock import patch
+
 from django.core.cache import cache
 from django.test import TestCase
 from django.contrib.auth.hashers import make_password
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from hidroscan.models import AuditLog
+from hidroscan.models import AuditLog, Property, Region
 
 from .models import EmailVerification, User
+from .views import UserViewSet
 
 
 class AuthenticationApiTests(TestCase):
@@ -806,3 +809,34 @@ class Etapa2DecisoesConsolidadasTests(TestCase):
                 action="user.deleted", resource_id=str(target.pk), actor=admin
             ).exists()
         )
+
+    def test_admin_delete_protected_user_via_api_returns_conflict_without_audit(self):
+        admin = User.objects.create_user(email="admin_protected_delete@example.com", role=User.Role.ADMINISTRADOR)
+        owner = User.objects.create_user(email="owner_protected_delete@example.com", role=User.Role.MORADOR)
+        region = Region.objects.create(name="Região do imóvel", code="regiao-do-imovel")
+        property_instance = Property.objects.create(name="Imóvel", address="Rua A", region=region, owner=owner)
+        self.client.force_authenticate(admin)
+
+        response = self.client.delete(f"/api/usuarios/{owner.pk}/")
+
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("registros vinculados", response.json()["detail"])
+        self.assertTrue(User.objects.filter(pk=owner.pk).exists())
+        property_instance.refresh_from_db()
+        self.assertEqual(property_instance.owner_id, owner.pk)
+        self.assertFalse(AuditLog.objects.filter(action="user.deleted", resource_id=str(owner.pk)).exists())
+
+    def test_admin_delete_already_removed_user_via_api_does_not_duplicate_audit(self):
+        admin = User.objects.create_user(email="admin_repeated_delete@example.com", role=User.Role.ADMINISTRADOR)
+        target = User.objects.create_user(email="target_repeated_delete@example.com", role=User.Role.MORADOR)
+        target_id = target.pk
+        url = f"/api/usuarios/{target_id}/"
+        self.client.force_authenticate(admin)
+        self.assertEqual(self.client.delete(url).status_code, 204)
+
+        # A segunda requisição já havia carregado a conta quando a primeira a excluiu.
+        with patch.object(UserViewSet, "get_object", return_value=target):
+            response = self.client.delete(url)
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(AuditLog.objects.filter(action="user.deleted", resource_id=str(target_id)).count(), 1)

@@ -1,6 +1,8 @@
 import { apiFetch } from './client'
 import type { DashboardMetrics, PaginatedResponse, Property, Reading } from './types'
 
+export const DASHBOARD_POLL_INTERVAL = 30_000
+
 export async function getDashboard(): Promise<DashboardMetrics> {
     return await apiFetch<DashboardMetrics>('/api/dashboard/')
 }

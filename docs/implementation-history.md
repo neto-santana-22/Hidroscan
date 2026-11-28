@@ -2,6 +2,8 @@
 
 Este documento consolida as decisões e entregas verificadas das etapas 1 a 5 e define a estratégia da etapa 6: integrar o frontend React/Vite à API Django. O backend já possui os domínios principais; o frontend ainda utiliza autenticação e conjuntos de dados simulados.
 
+O estado atual da integração e da entrega local está nos registros de aceite das etapas 6 e 7 e na homologação de 28/11/2026.
+
 ## Visão do estado atual
 
 ```text
@@ -257,7 +259,7 @@ O corpo do POST exige `action` (`open` ou `close`) e `reason`. O frontend dever�
 
 ### Relatórios
 
-Endpoint:
+O endpoint implementado na etapa 5 permanece disponível para os consumidores da API. A exportação ficou fora do escopo das telas e da homologação do MVP.
 
 ```text
 GET /api/relatorios/{tipo}/?formato=csv|pdf
@@ -316,7 +318,7 @@ Eliminar autenticação e dados simulados do frontend, mantendo os componentes v
 ### Escopo técnico
 
 1. Configurar proxy `/api` em `frontend/vite.config.ts` para Django em desenvolvimento.
-2. Criar cliente HTTP com `fetch`, JSON, `credentials: 'include'`, CSRF, normalização de erros e download de `Blob`.
+2. Criar cliente HTTP com `fetch`, JSON, `credentials: 'include'`, CSRF e normalização de erros.
 3. Integrar `AuthContext.tsx` a CSRF, login, logout e `me`.
 4. Substituir dados em `frontend/src/data/` progressivamente por consultas reais.
 5. Atualizar cabeçalho/menu com usuário e perfil reais.
@@ -332,7 +334,6 @@ frontend/src/api/client.ts
 frontend/src/api/auth.ts
 frontend/src/api/monitoring.ts
 frontend/src/api/operations.ts
-frontend/src/api/reports.ts
 frontend/src/api/types.ts
 ```
 
@@ -343,7 +344,6 @@ O cliente comum deverá:
 - extrair `csrftoken` e enviar `X-CSRFToken` em POST, PUT, PATCH e DELETE;
 - converter `detail` da API em erro apresentado pela interface;
 - tratar `401` como sessão ausente e `403` como falta de permissão;
-- fazer downloads CSV/PDF como `Blob`;
 - nunca colocar senha, sessão, CSRF persistente ou chave de dispositivo no `localStorage`.
 
 O proxy Vite evita CORS no MVP: o navegador usa caminhos relativos `/api/*`, enquanto o Vite encaminha para Django local.
@@ -368,7 +368,6 @@ O comportamento evita um flash da tela de login durante restauração de sessão
 | Monitoramento | `MonitoringPage`, visão geral, consumo e histórico | dashboard, leituras e consumo por imóvel. |
 | Operação técnica | alertas, ordens, equipamentos e histórico técnico | alertas, ordens, dispositivos, válvula, ocorrências. |
 | Morador | solicitações e conta | solicitações e me. |
-| Exportação | páginas com filtros/dados exportáveis | relatórios CSV/PDF. |
 
 `ResidentNoticesPage` continuará demonstrativa até que exista model/endpoint de comunicados; a etapa 6 não criará funcionalidade inexistente no backend.
 
@@ -385,7 +384,6 @@ O dashboard chamará `/api/dashboard/` e as consultas associadas somente enquant
 | Criar solicitação | `POST /api/solicitacoes/` |
 | Atualizar solicitação | `POST /api/solicitacoes/{id}/status/` |
 | Comandar válvula | `POST /api/dispositivos/{id}/valvula/` com confirmação prévia |
-| Baixar relatório | `GET /api/relatorios/{tipo}/?formato=csv|pdf` |
 
 ### Estados obrigatórios de UX
 
@@ -478,7 +476,7 @@ Depois de existir um dispositivo ativo, o comando abaixo pode preencher históri
 2. Header e menu refletem o perfil retornado pela API.
 3. Dashboard, consumo, leituras, alertas, ordens e solicitações exibem dados reais.
 4. Ações operacionais tratam erros e atualizam a tela a partir da resposta do servidor.
-5. Downloads CSV/PDF funcionam autenticados.
+5. A visualização de dados funciona nas telas integradas, com exportação CSV/PDF fora do escopo do MVP.
 6. `npm run build` passa.
 7. Nenhuma tela integrada usa dados simulados como fallback silencioso.
 
@@ -490,6 +488,20 @@ Depois de existir um dispositivo ativo, o comando abaixo pode preencher históri
 - **Chave de dispositivo**: Confirmado que a chave permanece confidencial e não é exposta pela API web.
 - **Validação de Build**: `npm run build` (`tsc -b && vite build`) validado com código 0 e geração de artefatos em `frontend/dist/`.
 
+
+### Registro de execução — 28/11/2026
+
+- O React passou a aceitar os quatro perfis retornados pelo Django. Operador e administrador abrem a tela de Monitoramento existente. A saída só retorna à tela de login após a confirmação do Django, e falhas de CSRF ou de sessão exibem feedback.
+- A visão geral do morador e o monitoramento atualizam os dados a cada 30 segundos. A tela Meu consumo usa o total calculado pelo backend para o primeiro imóvel e identifica a média calculada pelas leituras exibidas. Uma consulta de leitura com falha no Monitoramento exibe erro com opção de repetir.
+- No ambiente local, Python 3.14.7, Django 6.1.2 e Node.js 24.21.0, o build foi aprovado com aviso de tamanho do bundle. O lint terminou com código zero e 10 avisos. Os 79 testes selecionados de contas, cadastros, monitoramento, alertas, ordens, solicitações e válvulas passaram em banco de teste. Uma verificação adicional no SQLite em memória confirmou para os quatro perfis o bloqueio de login sem CSRF (`403`), o login e a restauração de sessão (`200`), as consultas de leituras e consumo (`200`) e o logout (`204`).
+- O aceite visual e ponta a ponta da etapa permanece pendente. O navegador integrado não alcançou as portas locais `5173` e `8000`, e a ferramenta de controle do Chrome encerrou a tentativa por não conseguir identificar a URL da janela. O `db.sqlite3` do workspace foi preservado.
+- A retirada de CSV/PDF está registrada nas decisões consolidadas das etapas 5 e 8. Os critérios anteriores de exportação foram preservados no histórico como texto original, sem execução nesta etapa.
+
+### Aceite local da Etapa 6 — 28/11/2026
+
+- A restauração de sessão passou a oferecer nova tentativa em caso de indisponibilidade da API. Alertas, ordens, histórico técnico, equipamentos e solicitações têm navegação entre páginas com os filtros existentes. A equipe pode atualizar as solicitações no escopo autorizado.
+- A tela de equipamentos solicita um motivo e confirmação antes do POST. O cartão exibe o estado lógico retornado pelo Django.
+- No Chrome headless, com Vite na porta 5173, Django na 8000 e SQLite temporário, passaram o login e o logout nos quatro perfis, a recuperação após indisponibilidade da API, o bloqueio sem CSRF, a restauração da sessão, consultas de monitoramento e consumo, paginação, criação e conclusão de solicitação com resolução, e comando de válvula. A suíte Django teve 90 testes aprovados. O build passou com aviso de tamanho do bundle.
 
 ## Etapa 7 — entrega local e preparação de produção
 
@@ -602,6 +614,13 @@ A base local de demonstração será inicializada via comando `seed_demo`, conte
 - **Parâmetros de segurança para produção**: `setup/settings/prod.py` atualizado com parâmetros de proteção proporcional para ambientes HTTPS (`SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, `SECURE_SSL_REDIRECT`, `SECURE_HSTS_SECONDS`, `SECURE_CONTENT_TYPE_NOSNIFF`, `SECURE_REFERRER_POLICY`), mantendo `DEBUG=False` e permitindo configuração por variáveis de ambiente.
 - **Cobertura de Testes**: Criada a classe `SpaFallbackTests` em `hidroscan/tests.py`, validando a entrega do HTML na raiz (`/`), em rotas internas (`/monitoramento/`) e a preservação do 404 em rotas de API não existentes (`/api/rota-inexistente/`). A suíte global do projeto alcançou 88 testes automatizados 100% aprovados com `pytest`.
 
+### Aceite local da Etapa 7 — 28/11/2026
+
+- As telas têm URLs próprias no React Router. No modo unificado, a recarga manteve a tela solicitada nos perfis morador e administrador. O teste também confirmou as rotas reservadas do Django, o `404` em JSON sob `/api/` e o redirecionamento de URLs registradas sem barra final.
+- Em um diretório de validação, `collectstatic --noinput` copiou 162 arquivos e gerou 468 saídas pós-processadas. O navegador carregou JS e CSS versionados com HTTP 200 pelo WhiteNoise.
+- Uma base nova de demonstração gerou um alerta com o pico da última leitura. A cópia de backup do SQLite passou em `integrity_check` e `foreign_key_check`, preservou 27 migrations e serviu os fluxos dos quatro perfis a partir do arquivo restaurado.
+- O modelo `.env.example` e o procedimento de backup e restauração estão disponíveis no repositório. `check --deploy` executou com `DEBUG=False` e registrou apenas `security.W005` e `security.W021`, relacionados a HSTS para subdomínios e à lista de preload. A definição dessas opções depende do domínio de uma futura implantação HTTPS.
+
 ## Etapa 8 — homologação e encerramento técnico
 
 
@@ -621,7 +640,6 @@ Executar a validação final de negócio e registrar qualquer item deliberadamen
 | Ocorrências/ordens | Transições válidas funcionam; transições inválidas retornam erro; técnico só manipula ordem atribuída e visível. |
 | Solicitações | Morador cria para imóvel próprio; equipe altera status; conclusão exige resolução. |
 | Válvula | Leitura do estado respeita escopo; comando exige perfil operacional, motivo e auditoria. |
-| Relatórios | CSV/PDF respeitam filtros e escopo; exportação aparece em auditoria. |
 | Frontend | Telas integradas não voltam para mocks quando API falha; carregamento, vazio e erro são visíveis. |
 
 ### Qualidade e documentação de encerramento
@@ -654,9 +672,66 @@ Itens a executar:
 
 Para cada item da matriz, a homologação deverá registrar data, ambiente, perfil utilizado, resultado, evidência (captura de tela ou resposta relevante) e pendência encontrada. Um erro crítico não deve ser compensado apenas por teste unitário verde: o fluxo deve funcionar com sessão, banco e frontend reais.
 
+### Homologação local — 28/11/2026
+
+Ambiente Windows, Chrome headless e Django local na porta 8000 servindo a SPA construída. Os fluxos usaram sessões reais do Django e uma cópia restaurada do SQLite de homologação. A integração via Vite foi verificada no aceite da Etapa 6.
+
+| Fluxo | Perfil | Evidência observada | Resultado |
+| --- | --- | --- | --- |
+| Sessão | Morador, operador, técnico e administrador | Login `200`, sessão após recarga `200`, logout `204` e login sem CSRF `403`. O React ofereceu nova tentativa após falha ao consultar a sessão. | Aprovado |
+| Técnico | Administrador e técnico recém-criado | Cadastro `201`, login antes de verificar `400`, confirmação do código recebido no console local `200` e login posterior `200`. | Aprovado |
+| Escopo | Morador, operador e administrador | Morador e operador receberam apenas o imóvel permitido e `404` ao consultar o imóvel de outra região. Administrador recebeu ambos os imóveis. | Aprovado |
+| Leitura | Dispositivo simulado | Ingestão `201`, repetição `200`, volume inválido `400` e chave inválida `401`. | Aprovado |
+| Alertas | Dispositivo simulado, técnico e administrador | O pico da carga de demonstração gerou um alerta. Outro pico elevou o contador para 2 no mesmo alerta. Reconhecimento `200` e registro `alert.acknowledged` na API de auditoria. | Aprovado |
+| Ocorrências e ordens | Operador e técnico | Atualização válida de ocorrência `201` e transição inválida `400`. Ordem atribuída avançou com `200`, transição inválida retornou `400` e ordem fora da atribuição retornou `404`. | Aprovado |
+| Solicitações | Morador e operador | Criação no imóvel próprio `201` e fora do escopo `404`. O operador atualizou a solicitação com `200`, recebeu `400` ao concluir sem resolução e confirmou o parecer exibido na tela. | Aprovado |
+| Válvula | Morador, operador, técnico e administrador | Consulta no escopo `200`, fora do escopo `404`, comando de morador `403` e sem motivo `400`. Com confirmação explícita, o técnico recebeu `201`, o cartão exibiu o estado aplicado e a auditoria registrou `valve.commanded`. | Aprovado |
+| Frontend | Morador, operador, técnico e administrador | Páginas carregaram dados reais, navegaram nas listas e mantiveram a rota após recarga. Com o dashboard interrompido, a interface exibiu carregamento, erro e nova tentativa. Técnico sem ordens recebeu o estado vazio. | Aprovado |
+
+- A suíte `pytest` passou com 92 testes. `manage.py check`, `makemigrations --check --dry-run` e `spectacular --validate --fail-on-warn` passaram. A consulta somente leitura confirmou 27 migrations aplicadas e zero pendentes. O arquivo `db.sqlite3` do workspace manteve o mesmo hash.
+- `npm run lint` passou com 10 avisos existentes e zero erros. `npm run build` passou com aviso de tamanho do bundle. O pytest registrou avisos de depreciação de `EMAIL_BACKEND` e de uma referência de tipagem usada pelo drf-spectacular.
+- Versões conferidas no ambiente instalado: Python 3.14.7, Django 6.1.2, Django REST Framework 3.18.3, drf-spectacular 0.29.0, WhiteNoise 6.11.0, pytest 9.0.2, pytest-django 4.11.1, Node.js 24.21.0, React 19.3.1, React Router 7.18.5, TypeScript 7.0.2, Vite 8.3.5, Recharts 3.10.1 e Oxlint 1.90.0.
+- O Git confirmou a exclusão do `.env`, do SQLite local e dos diretórios `venv/`, `frontend/node_modules/`, `frontend/dist/` e `staticfiles/`. O modelo `.env.example` está disponível para versionamento.
+- Etapas 6, 7 e 8 aceitas para o MVP local. As limitações do MVP mantidas para apresentação são SQLite com uma única instância, polling, comunicados demonstrativos e válvulas com estado lógico. Uma implantação HTTPS continua dependente da configuração do domínio e das decisões de HSTS registradas na Etapa 7.
+
 ### Critério de encerramento do projeto
 
 O projeto poderá ser considerado finalizado quando as etapas 6, 7 e 8 estiverem aceitas, não houver migrations pendentes, a suíte de testes e o build do frontend estiverem verdes, o fluxo demonstrável estiver documentado e os itens adiados estiverem registrados como decisões conscientes.
+
+## Registro de auditoria — 28/11/2026
+
+A auditoria do checkout em `staging` encontrou três conflitos abertos no código e divergências entre a documentação e a implementação. O Git tinha 25 alterações locais preexistentes, sem entradas em conflito, operações de integração em aberto ou marcadores de merge.
+
+### Conflitos encontrados na auditoria
+
+| Prioridade | Conflito e impacto | Evidência |
+| --- | --- | --- |
+| Alta | **Estado da válvula após o comando (Etapa 6).** O POST retorna `201` com `command` e `state`. O React lê `valve_state`, deixando o cartão sem o estado mesmo após o comando ter sido aplicado. | [Resposta Django](../control/views.py#L35) e [atualização do cartão](../frontend/src/pages/TechnicianEquipmentPage.tsx#L67). |
+| Alta | **Auditoria de exclusão de usuário (Etapa 2).** A API registra `user.deleted` antes da exclusão. Em teste em memória, excluir um proprietário de imóvel retornou `500`, preservou a conta e gravou um evento de exclusão. | [Exclusão na API](../accounts/views.py#L131) e [vínculo protegido](../hidroscan/models.py#L23). |
+| Média | **Paginação das listas (Etapa 6).** Listas de alertas, ordens, solicitações e dispositivos usam apenas `results` da primeira página. Com a configuração atual, os registros a partir do 26º ficam indisponíveis nessas telas. | [Cliente de operações](../frontend/src/api/operations.ts#L14) e [tamanho da página](../setup/settings/base.py#L113). |
+
+### Pendências registradas na auditoria
+
+- **Alta — Válvula e auditoria.** Alinhar o tipo e o consumo da resposta de válvula ao contrato Django em GET e POST. Tratar exclusões impedidas por vínculos e gravar a auditoria de exclusão somente quando a operação for efetivada.
+- **Média — Integração React.** Oferecer navegação pelas páginas das listas. Disponibilizar na interface operacional a [atualização de status de solicitações](../frontend/src/api/operations.ts#L89) prevista na Etapa 6. Exibir um erro recuperável quando a [restauração de sessão](../frontend/src/contexts/AuthContext.tsx#L41) falhar por indisponibilidade da API.
+- **Média — Entrega da SPA.** Vincular a [tela ativa](../frontend/src/layouts/MainLayout.tsx#L34) à URL para que o recarregamento preserve a tela solicitada. Uma rota inexistente sob `/api/` retornou `404` em HTML, enquanto a Etapa 7 descreve JSON. Ajustar o [tratamento de rotas](../setup/urls.py#L6) e verificar também os prefixos sem barra final.
+- **Média — Demonstração e homologação.** Incluir um pico no [`seed_demo`](../hidroscan/management/commands/seed_demo.py#L108) para gerar um alerta com o limiar padrão. Concluir o aceite no navegador, testar a restauração de uma cópia do SQLite e repetir `collectstatic` no ambiente de entrega.
+- **Baixa — Ambiente e escopo.** Versionar o `.env.example` indicado pelo [README](../README.md#L71). Atualizar o [guia de acesso](guia-execucao-e-acesso.md#L150) conforme as [origens CSRF já confiáveis](../setup/settings/dev.py#L6). Alinhar os critérios de exportação das Etapas 6 e 8 à decisão do MVP e definir se a [rota CSV/PDF ainda publicada](../setup/urls.py#L18) deve continuar disponível.
+
+### Verificações da auditoria
+
+- 88 testes aprovados em SQLite em memória. Login, restauração de sessão, consultas de leituras e consumo e logout passaram para os quatro perfis no cliente HTTP do Django.
+- `check`, validação OpenAPI e checagem de migrations passaram. A consulta em modo somente leitura encontrou 27 de 27 migrations aplicadas no SQLite local. `check --deploy` apontou dois avisos de HSTS.
+- TypeScript e build Vite em memória passaram. A SPA e seus assets existentes responderam pelo Django. O lint registrou 10 avisos e zero erros.
+- Nenhuma pendência foi classificada como crítica no escopo verificado.
+
+### Correções dos conflitos auditados
+
+- A tela de equipamentos usa o campo `state` retornado pelo comando de válvula e atualiza o cartão com o estado lógico aplicado. Os tipos do cliente descrevem as respostas de leitura e comando.
+- A API retorna `409` para exclusão de usuário com vínculos protegidos. Exclusão e auditoria usam a mesma transação. Uma conta removida por outra requisição retorna `404` sem duplicar o evento `user.deleted`.
+- As listas de alertas, ordens, solicitações e dispositivos carregam todas as páginas indicadas pela API, preservando os filtros. A visão geral do morador consulta a primeira página para exibir o resumo das solicitações.
+- Os critérios das etapas 6 e 8 refletem a retirada da exportação do MVP. A rota de relatórios continua disponível para consumidores da API. O guia descreve as origens que o Django já confia para o login via Vite.
+- Validação em SQLite em memória com 90 testes aprovados na suíte completa de `pytest` e dois testes adicionais de CSRF para as origens do Vite. `check`, validação OpenAPI, TypeScript e build Vite em memória passaram. O lint registrou 10 avisos e zero erros. O cliente React recuperou 53 registros em cada uma das quatro listas e tratou as respostas de válvula em testes com HTTP simulado.
 
 ## Sequência recomendada de execução
 

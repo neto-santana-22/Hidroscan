@@ -7,7 +7,6 @@ export async function getCsrfToken(): Promise<string> {
 }
 
 export async function login(credentials: LoginCredentials): Promise<ApiUser> {
-    await ensureCsrf()
     return await apiFetch<ApiUser>('/api/auth/login/', {
         method: 'POST',
         body: JSON.stringify({

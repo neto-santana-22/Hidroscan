@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 import type { UserRole } from '../types/auth'
 
 export interface ApiUser {
@@ -10,23 +9,18 @@ export interface ApiUser {
     email_verificado: boolean
 }
 
-export interface PaginatedResponse<T> {
-=======
-// Formatos de dados que a API Django devolve.
-// Os nomes dos campos são os mesmos do backend (em inglês), e os rótulos
-// exibidos ao usuário ficam em português, mais abaixo neste arquivo.
-
 // Resposta paginada do Django REST Framework (listas).
 // "results" é a lista de itens da página atual; "count" é o total de registros.
-export interface Paginated<T> {
->>>>>>> integracao-frontend-backend
+export interface PaginatedResponse<T> {
     count: number
     next: string | null
     previous: string | null
     results: T[]
 }
 
-<<<<<<< HEAD
+export type Paginated<T> = PaginatedResponse<T>
+
+// Imóvel cadastrado (o morador vê só os imóveis dos quais é proprietário).
 export interface Property {
     id: number
     name: string
@@ -66,7 +60,6 @@ export interface DashboardMetrics {
     last_reading_at: string | null
 }
 
-=======
 // Prioridade e severidade usam os mesmos valores no backend.
 export type Priority = 'low' | 'medium' | 'high' | 'critical'
 
@@ -92,21 +85,10 @@ export interface WorkOrder {
 export type AlertStatus = 'open' | 'acknowledged' | 'resolved'
 
 // Um alerta gerado pelo motor de regras a partir das leituras.
->>>>>>> integracao-frontend-backend
 export interface Alert {
     id: number
     property: number
     device: number
-<<<<<<< HEAD
-    rule_code: string
-    title: string
-    description: string
-    severity: 'low' | 'medium' | 'high' | 'critical'
-    status: 'open' | 'acknowledged' | 'resolved'
-    first_detected_at: string
-    last_detected_at: string
-    occurrences_count: number
-=======
     rule_code: string             // código interno da regra que disparou
     title: string
     description: string
@@ -115,12 +97,10 @@ export interface Alert {
     first_detected_at: string
     last_detected_at: string
     occurrences_count: number     // quantas vezes a regra disparou desde o primeiro alerta
->>>>>>> integracao-frontend-backend
     acknowledged_at: string | null
     acknowledged_by: number | null
 }
 
-<<<<<<< HEAD
 export interface Occurrence {
     id: number
     property: number
@@ -131,28 +111,6 @@ export interface Occurrence {
     resolved_at: string | null
 }
 
-export interface WorkOrder {
-    id: number
-    occurrence: number
-    title: string
-    description: string
-    status: 'pending' | 'in_progress' | 'completed' | 'canceled'
-    technician: number | null
-    technician_name?: string
-    created_at: string
-    completed_at: string | null
-}
-
-export interface ResidentRequest {
-    id: number
-    property: number
-    title: string
-    description: string
-    status: 'open' | 'under_review' | 'completed' | 'canceled'
-    resolution?: string
-    created_at: string
-}
-=======
 // Categorias de solicitação que o morador pode abrir.
 export type ResidentRequestCategory = 'leak' | 'meter' | 'billing' | 'other'
 
@@ -172,20 +130,7 @@ export interface ResidentRequest {
     updated_at: string
 }
 
-// Imóvel cadastrado (o morador vê só os imóveis dos quais é proprietário).
-export interface Property {
-    id: number
-    name: string
-    address: string
-    region: number
-    owner: number
-    active: boolean
-}
-
 // Rótulos em português para exibir na tela.
-// Ex.: priorityLabel['high'] === 'Alta'. Usar estes objetos evita espalhar
-// textos traduzidos pelos componentes.
-
 export const priorityLabel: Record<Priority, string> = {
     low: 'Baixa',
     medium: 'Média',
@@ -230,4 +175,3 @@ export function formatDateTime(value: string | null): string {
         timeStyle: 'short',
     })
 }
->>>>>>> integracao-frontend-backend

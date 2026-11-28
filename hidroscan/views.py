@@ -1,7 +1,18 @@
-from pathlib import Path
 from django.conf import settings
-from django.http import HttpResponse, Http404
+from django.http import Http404, HttpResponse, HttpResponsePermanentRedirect, JsonResponse
 from django.shortcuts import render
+from django.urls import is_valid_path
+
+
+def api_route_not_found(request):
+    if settings.APPEND_SLASH and not request.path_info.endswith("/"):
+        match = is_valid_path(f"{request.path_info}/", getattr(request, "urlconf", None))
+        if match and match.func is not api_route_not_found and getattr(match.func, "should_append_slash", True):
+            return HttpResponsePermanentRedirect(
+                request.get_full_path(force_append_slash=True),
+                preserve_request=request.method not in {"GET", "HEAD"},
+            )
+    return JsonResponse({"detail": "Recurso não encontrado."}, status=404)
 
 
 def index(request, *args, **kwargs):

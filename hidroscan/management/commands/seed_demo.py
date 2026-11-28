@@ -109,15 +109,18 @@ class Command(BaseCommand):
                 count = 12
                 interval_minutes = 60
                 start = timezone.now() - timedelta(minutes=interval_minutes * (count - 1))
-                start_volume = Decimal("100.000")
+                volume = Decimal("100.000")
                 increment = Decimal("0.150")
+                demo_peak = Decimal("10.000")
 
                 for i in range(count):
+                    if i > 0:
+                        volume += demo_peak if i == count - 1 else increment
                     registrar_leitura(
                         device=device,
                         external_id=uuid4(),
                         measured_at=start + timedelta(minutes=interval_minutes * i),
-                        volume=start_volume + increment * i,
+                        volume=volume,
                     )
                 self.stdout.write(self.style.SUCCESS("Leituras de demonstração geradas com sucesso."))
 

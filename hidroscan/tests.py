@@ -1,4 +1,6 @@
-from django.test import TestCase
+from decimal import Decimal
+
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from accounts.models import User
@@ -146,9 +148,11 @@ class DeviceAdminFormTests(TestCase):
 
 
 class SeedDemoCommandTests(TestCase):
+    @override_settings(ALERT_CONSUMPTION_THRESHOLD=Decimal("10.000"))
     def test_seed_demo_creates_all_entities_idempotently(self):
         from django.core.management import call_command
         from io import StringIO
+        from alerts.models import Alert
         from monitoring.models import Reading
 
         out = StringIO()
@@ -170,12 +174,18 @@ class SeedDemoCommandTests(TestCase):
         # Verifica leituras geradas
         readings_count = Reading.objects.filter(device=device).count()
         self.assertEqual(readings_count, 12)
+        self.assertEqual(Reading.objects.filter(device=device, consumption=Decimal("0.150")).count(), 10)
+        self.assertEqual(Reading.objects.filter(device=device, consumption=Decimal("10.000")).count(), 1)
+        alert = Alert.objects.get(device=device, status=Alert.Status.OPEN)
+        self.assertEqual(alert.occurrences_count, 1)
 
         # Idempotência: rodar novamente não duplica nem lança erro
         out2 = StringIO()
         call_command("seed_demo", stdout=out2)
         self.assertEqual(Reading.objects.filter(device=device).count(), 12)
         self.assertEqual(User.objects.filter(email="admin@hidroscan.local").count(), 1)
+        alert.refresh_from_db()
+        self.assertEqual(alert.occurrences_count, 1)
 
 
 class SpaFallbackTests(TestCase):
@@ -193,6 +203,26 @@ class SpaFallbackTests(TestCase):
         self.assertIn("text/html", response["content-type"])
 
     def test_nonexistent_api_route_does_not_fall_back_to_spa_and_returns_404(self):
-        response = self.client.get("/api/rota-inexistente-12345/")
-        self.assertEqual(response.status_code, 404)
+        for path in ("/api/rota-inexistente-12345", "/api/rota-inexistente-12345/"):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 404)
+                self.assertEqual(response["content-type"], "application/json")
+                self.assertIn("detail", response.json())
+
+    def test_slashless_registered_api_routes_redirect(self):
+        self.assertRedirects(self.client.get("/api"), "/api/", status_code=301, target_status_code=403)
+        response = self.client.get("/api/auth/csrf?origem=spa")
+        self.assertRedirects(response, "/api/auth/csrf/?origem=spa", status_code=301, target_status_code=204)
+
+        response = self.client.post("/api/auth/login", {}, format="json")
+        self.assertRedirects(response, "/api/auth/login/", status_code=308, fetch_redirect_response=False)
+
+    def test_admin_and_static_prefixes_do_not_serve_spa(self):
+        self.assertRedirects(self.client.get("/admin"), "/admin/", status_code=301, target_status_code=302)
+        for path in ("/admin/inexistente/", "/static", "/static/inexistente.js"):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertIn(response.status_code, (302, 404))
+                self.assertNotContains(response, 'id="root"', status_code=response.status_code)
 

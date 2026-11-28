@@ -10,7 +10,7 @@ import {
     YAxis,
 } from 'recharts'
 
-import { getDashboard, getProperties, getPropertyReadings } from '../api/monitoring'
+import { DASHBOARD_POLL_INTERVAL, getDashboard, getProperties, getPropertyReadings } from '../api/monitoring'
 import type { DashboardMetrics, Property, Reading } from '../api/types'
 import './MonitoringPage.css'
 
@@ -44,15 +44,13 @@ function formatDateTime(isoString: string | null): string {
     }
 }
 
-const DASHBOARD_POLL_INTERVAL = 30000
-
 function MonitoringPage() {
     const [dashboard, setDashboard] = useState<DashboardMetrics | null>(null)
     const [activeProperty, setActiveProperty] = useState<Property | null>(null)
     const [readings, setReadings] = useState<ChartPoint[]>([])
     const [isLoading, setIsLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
-    const [lastUpdated, setLastUpdated] = useState<Date>(new Date())
+    const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
 
     const loadData = useCallback(async (isPolling = false) => {
         if (!isPolling) setIsLoading(true)
@@ -62,32 +60,17 @@ function MonitoringPage() {
                 getDashboard(),
                 getProperties(),
             ])
+            const firstProperty = propsData[0] ?? null
+            const rawReadings = firstProperty ? await getPropertyReadings(firstProperty.id, 24) : []
+            const chartPoints = rawReadings.slice().reverse().map((reading: Reading) => ({
+                time: formatReadingTime(reading.measured_at),
+                flow: Number(reading.consumption),
+                pressure: Number(reading.volume),
+            }))
             setDashboard(dashData)
+            setActiveProperty(firstProperty)
+            setReadings(chartPoints)
             setLastUpdated(new Date())
-
-            if (propsData.length > 0) {
-                const firstProp = propsData[0]
-                setActiveProperty(firstProp)
-                try {
-                    const rawReadings = await getPropertyReadings(firstProp.id, 24)
-                    // Converte e ordena leituras para o gráfico
-                    const chartPoints: ChartPoint[] = rawReadings
-                        .slice()
-                        .reverse()
-                        .map((r: Reading) => ({
-                            time: formatReadingTime(r.measured_at),
-                            flow: Number(r.consumption) || 0,
-                            pressure: Number(r.volume) || 0,
-                        }))
-                    setReadings(chartPoints)
-                } catch {
-                    // Leituras opcionais para o imóvel
-                    setReadings([])
-                }
-            } else {
-                setActiveProperty(null)
-                setReadings([])
-            }
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Erro ao carregar dados de monitoramento.')
         } finally {
@@ -130,7 +113,7 @@ function MonitoringPage() {
                     </div>
                 </header>
                 <div className="state-card state-card--error">
-                    <p>{error}</p>
+                    <p role="alert">{error}</p>
                     <button className="retry-button" type="button" onClick={() => loadData()}>
                         Tentar novamente
                     </button>
@@ -152,9 +135,11 @@ function MonitoringPage() {
                     <h1>Monitoramento</h1>
                     <p>Acompanhe os indicadores operacionais da rede de distribuição.</p>
                 </div>
-                <span className="monitoring-demo">
-                    Atualizado às {lastUpdated.toLocaleTimeString('pt-BR')}
-                </span>
+                {lastUpdated && (
+                    <span className="monitoring-demo">
+                        Atualizado às {lastUpdated.toLocaleTimeString('pt-BR')}
+                    </span>
+                )}
             </header>
 
             <section className="monitoring-indicators">

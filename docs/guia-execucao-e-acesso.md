@@ -1,6 +1,6 @@
 # Guia Passo a Passo — Execução e Acesso aos Perfis (Hidroscan)
 
-Este guia reúne, em ordem direta, os passos necessários para preparar o ambiente, inicializar o banco de dados, iniciar a aplicação e acessar cada perfil de usuário sem esbarrar no erro de permissão (`403`) no login.
+Este guia reúne os passos para preparar o ambiente, inicializar o banco de dados, iniciar a aplicação e acessar cada perfil de usuário.
 
 ---
 
@@ -89,21 +89,23 @@ Na **raiz do projeto**, com o `(venv)` ativado:
 
 > O comando `seed_demo` (`hidroscan/management/commands/seed_demo.py`) é idempotente e pode ser executado novamente sem duplicar registros.
 
+Em uma base nova, a última das 12 leituras de demonstração tem um incremento de 10 m³, suficiente para gerar um alerta com a configuração padrão. Se o dispositivo já tiver leituras, o comando preserva a série existente.
+
 ---
 
-## Passo 5 — Iniciar e acessar a aplicação (evitando o erro `403`)
+## Passo 5 — Iniciar e acessar a aplicação
 
-### Por que ocorre o erro `"Você não tem permissão para acessar este recurso."` no `localhost:5173`?
+### Proteção CSRF no login
 
 - A tela de login envia `POST /api/auth/login/`, que exige validação **CSRF** (`@csrf_required` em `accounts/views.py`).
 - O proxy do Vite (`frontend/vite.config.ts`) está configurado com `changeOrigin: true` apontando para `http://127.0.0.1:8000`.
-- Quando você acessa `http://localhost:5173/`, o navegador envia `Origin: http://localhost:5173`, mas o proxy encaminha para o Django com `Host: 127.0.0.1:8000`. Como `setup/settings/dev.py` não define `CSRF_TRUSTED_ORIGINS`, o Django bloqueia o `POST` com `403` e o cliente HTTP (`frontend/src/api/client.ts`) exibe a mensagem `"Você não tem permissão para acessar este recurso."`.
+- Em desenvolvimento, `setup/settings/dev.py` já confia nas origens `http://localhost:5173` e `http://127.0.0.1:5173`. O frontend obtém o cookie em `/api/auth/csrf/` e envia o token no cabeçalho `X-CSRFToken` do login.
 
 ---
 
 ### Opção A — Modo Unificado (Recomendado para testar e usar os perfis)
 
-Neste modo, você precisa de **apenas 1 terminal** e acessa diretamente pela porta `8000` (mesma origem entre frontend e backend, sem bloqueio CSRF).
+Neste modo, você precisa de **apenas 1 terminal** e acessa diretamente pela porta `8000`, com o frontend e o backend na mesma origem.
 
 1. **Gere o build do frontend** (na pasta `frontend/` e depois volte à raiz):
 
@@ -147,13 +149,13 @@ Use esta opção apenas se estiver editando o código do frontend React e precis
   npm run dev
   ```
 
-> **Atenção:** com a configuração atual de `setup/settings/dev.py` e `frontend/vite.config.ts`, o login em `http://localhost:5173/` retornará `403` até que `CSRF_TRUSTED_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]` seja adicionado em `setup/settings/dev.py`. Enquanto isso não for alterado, utilize a **Opção A** (`http://127.0.0.1:8000/`) para autenticar normalmente.
+Abra `http://localhost:5173/` ou `http://127.0.0.1:5173/` e faça login. Se receber `403`, verifique se o Django usa `setup.settings.dev`, se a URL do Vite usa uma das origens configuradas e se o navegador aceita o cookie `csrftoken`.
 
 ---
 
 ## Passo 6 — Acessar os perfis disponíveis
 
-Na tela de login (`http://127.0.0.1:8000/`), entre com qualquer uma das contas criadas pelo `seed_demo`:
+Abra a tela de login na URL do modo escolhido e use uma das contas criadas pelo `seed_demo`.
 
 | Perfil | E-mail | Senha | Observação |
 | --- | --- | --- | --- |
@@ -187,3 +189,44 @@ python manage.py createsuperuser
 ```bash
 pytest
 ```
+
+## Continuidade do SQLite
+
+Mantenha o banco em disco local persistente, com leitura e escrita para o processo Django. Uma única instância Django deve usar o arquivo. Reavalie o SQLite quando gravações concorrentes se tornarem frequentes ou houver necessidade de executar várias instâncias. Antes da primeira execução de uma versão, confira as migrations e aplique as pendentes após gerar um backup.
+
+Durante o uso, faça uma cópia diária e mantenha as sete mais recentes. Guarde também a cópia imediatamente anterior a uma atualização até que a nova versão seja validada. Restrinja o acesso ao diretório de backup aos responsáveis pela base.
+
+No PowerShell, a partir da raiz do projeto, use a API de backup do SQLite para copiar o banco a partir de uma conexão somente leitura.
+
+```powershell
+$hidroBackup = Join-Path $env:USERPROFILE "HidroscanBackups/db-$(Get-Date -Format 'yyyyMMdd-HHmmssfff').sqlite3"
+@'
+import sqlite3
+import sys
+from contextlib import closing
+from pathlib import Path
+
+source = Path("db.sqlite3").resolve().as_uri() + "?mode=ro"
+target = Path(sys.argv[1])
+target.parent.mkdir(parents=True, exist_ok=True)
+target.touch(exist_ok=False)
+with closing(sqlite3.connect(source, uri=True)) as original:
+    with closing(sqlite3.connect(target)) as backup:
+        original.backup(backup)
+        assert backup.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+'@ | .\venv\Scripts\python.exe - $hidroBackup
+```
+
+Para verificar a restauração, copie o backup para um diretório novo e execute as verificações na cópia.
+
+```powershell
+$hidroRestore = Join-Path $env:TEMP ("HidroscanRestore-" + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $hidroRestore
+$hidroRestoredDb = Join-Path $hidroRestore "db.sqlite3"
+Copy-Item -LiteralPath $hidroBackup -Destination $hidroRestoredDb
+.\venv\Scripts\python.exe -m sqlite3 $hidroRestoredDb "PRAGMA integrity_check"
+.\venv\Scripts\python.exe -m sqlite3 $hidroRestoredDb "PRAGMA foreign_key_check"
+.\venv\Scripts\python.exe -m sqlite3 $hidroRestoredDb "SELECT COUNT(*) FROM django_migrations"
+```
+
+A primeira consulta deve retornar `ok`, a segunda deve retornar zero linhas e a terceira deve corresponder à versão da aplicação no momento da cópia. Para verificar os fluxos em Django, aponte um ambiente de teste para o arquivo restaurado e faça login e uma leitura de dados. Uma restauração na instância em uso requer uma janela autorizada com a aplicação parada.

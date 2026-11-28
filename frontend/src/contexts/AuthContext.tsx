@@ -6,11 +6,9 @@ import {
     type ReactNode,
 } from 'react'
 
-<<<<<<< HEAD
 import { getMe, login as apiLogin, logout as apiLogout } from '../api/auth'
-=======
-import { apiFetch, ensureCsrf } from '../api/client'
->>>>>>> integracao-frontend-backend
+import { ApiClientError } from '../api/client'
+import type { ApiUser } from '../api/types'
 import type {
     AuthContextData,
     LoginCredentials,
@@ -23,43 +21,39 @@ interface AuthProviderProps {
     children: ReactNode
 }
 
-// Formato do usuário que a API devolve em /api/auth/me/ e /api/auth/login/.
-interface ApiUser {
-    id: number
-    email: string
-    name: string
-    role: string
-}
-
-// Converte o usuário da API para o formato do frontend.
-// Retorna null para perfis que não usam este aplicativo (operador e administrador).
-function toUser(data: ApiUser): User | null {
-    if (data.role !== 'morador' && data.role !== 'tecnico') return null
-    return { id: data.id, email: data.email, name: data.name, role: data.role }
+function toUser(data: ApiUser): User {
+    return {
+        id: data.id,
+        email: data.email,
+        name: data.name || data.email,
+        role: data.role,
+    }
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
     const [user, setUser] = useState<User | null>(null)
-<<<<<<< HEAD
+    // Começa como true para não mostrar a tela de login antes de descobrir se já existe sessão.
     const [isLoading, setIsLoading] = useState(true)
+    const [sessionError, setSessionError] = useState('')
+    const [sessionAttempt, setSessionAttempt] = useState(0)
 
+    // Ao abrir a página, pergunta à API se existe uma sessão ativa.
     useEffect(() => {
         let mounted = true
 
         async function restoreSession() {
             try {
                 const apiUser = await getMe()
-                if (mounted && apiUser) {
-                    setUser({
-                        id: String(apiUser.id),
-                        name: apiUser.name || apiUser.email,
-                        email: apiUser.email,
-                        role: apiUser.role,
-                    })
+                if (mounted) {
+                    setUser(toUser(apiUser))
                 }
-            } catch {
+            } catch (error) {
                 if (mounted) {
                     setUser(null)
+                    // Django REST Framework responde 403 para sessão ausente neste endpoint.
+                    if (!(error instanceof ApiClientError && [401, 403].includes(error.status))) {
+                        setSessionError('Não foi possível verificar a sessão. Tente novamente.')
+                    }
                 }
             } finally {
                 if (mounted) {
@@ -73,62 +67,23 @@ export function AuthProvider({ children }: AuthProviderProps) {
         return () => {
             mounted = false
         }
-    }, [])
+    }, [sessionAttempt])
 
-    async function login(credentials: LoginCredentials) {
-        const apiUser = await apiLogin(credentials)
-        setUser({
-            id: String(apiUser.id),
-            name: apiUser.name || apiUser.email,
-            email: apiUser.email,
-            role: apiUser.role,
-        })
+    function retrySession() {
+        setSessionError('')
+        setIsLoading(true)
+        setSessionAttempt((attempt) => attempt + 1)
     }
-
-    async function logout() {
-        try {
-            await apiLogout()
-        } catch {
-            // Continua limpeza de estado local mesmo com falha de rede
-=======
-    // Começa como true para não mostrar a tela de login antes de descobrir se já existe sessão.
-    const [isLoading, setIsLoading] = useState(true)
-
-    // Ao abrir a página, pergunta à API se existe uma sessão ativa.
-    useEffect(() => {
-        apiFetch<ApiUser>('/api/auth/me/')
-            .then((data) => setUser(toUser(data)))
-            .catch(() => setUser(null))
-            .finally(() => setIsLoading(false))
-    }, [])
 
     // Faz login: pega o token CSRF, envia e-mail e senha, e guarda o usuário.
     async function login(credentials: LoginCredentials) {
-        await ensureCsrf()
-
-        const data = await apiFetch<ApiUser>('/api/auth/login/', {
-            method: 'POST',
-            body: {
-                email: credentials.email.trim().toLowerCase(),
-                password: credentials.password,
-            },
-        })
-
-        const loggedUser = toUser(data)
-        if (!loggedUser) {
-            throw new Error('Este perfil não tem acesso ao aplicativo.')
-        }
-        setUser(loggedUser)
+        const apiUser = await apiLogin(credentials)
+        setUser(toUser(apiUser))
     }
 
-    // Encerra a sessão no backend e limpa o usuário, mesmo se a chamada falhar.
     async function logout() {
-        try {
-            await apiFetch('/api/auth/logout/', { method: 'POST' })
->>>>>>> integracao-frontend-backend
-        } finally {
-            setUser(null)
-        }
+        await apiLogout()
+        setUser(null)
     }
 
     return (
@@ -137,6 +92,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
                 user,
                 isAuthenticated: user !== null,
                 isLoading,
+                sessionError,
+                retrySession,
                 login,
                 logout,
             }}

@@ -1,37 +1,41 @@
+import { useState } from 'react'
 import './Header.css'
 import { useAuth } from '../contexts/AuthContext'
+import type { UserRole } from '../types/auth'
 
 interface HeaderProps {
     onMenuToggle: () => void
     menuOpen: boolean
 }
 
-<<<<<<< HEAD
-const roleLabels: Record<string, string> = {
+// Nome do perfil em português, exibido abaixo do nome do usuário.
+const roleLabels: Record<UserRole, string> = {
     morador: 'Morador',
     operador: 'Operador',
     tecnico: 'Técnico',
     administrador: 'Administrador',
 }
-=======
-// Nome do perfil em português, exibido abaixo do nome do usuário.
-const roleLabel = {
-    morador: 'Morador',
-    tecnico: 'Técnico',
-} as const
->>>>>>> integracao-frontend-backend
 
 function Header({ onMenuToggle, menuOpen }: HeaderProps) {
     const { user, logout } = useAuth()
+    const [logoutError, setLogoutError] = useState('')
+    const [isLoggingOut, setIsLoggingOut] = useState(false)
 
-<<<<<<< HEAD
     const displayName = user?.name || user?.email || 'Usuário'
-    const displayRole = user?.role ? (roleLabels[user.role] || user.role) : 'Usuário'
+    const displayRole = user ? roleLabels[user.role] : ''
     const avatarInitial = displayName.charAt(0).toUpperCase()
-=======
-    // Primeira letra do nome, usada no avatar.
-    const initial = user?.name.charAt(0).toUpperCase() ?? 'U'
->>>>>>> integracao-frontend-backend
+
+    async function handleLogout() {
+        setLogoutError('')
+        setIsLoggingOut(true)
+        try {
+            await logout()
+        } catch {
+            setLogoutError('Não foi possível encerrar a sessão. Tente novamente.')
+        } finally {
+            setIsLoggingOut(false)
+        }
+    }
 
     return (
         <header className="app-header">
@@ -55,7 +59,6 @@ function Header({ onMenuToggle, menuOpen }: HeaderProps) {
             </div>
 
             <div className="app-header__user">
-<<<<<<< HEAD
                 <div className="user-avatar" title={displayName}>
                     {avatarInitial}
                 </div>
@@ -65,29 +68,17 @@ function Header({ onMenuToggle, menuOpen }: HeaderProps) {
                     <span className="user-role">{displayRole}</span>
                 </div>
 
-=======
-                <div className="user-avatar">{initial}</div>
-
-                <div className="user-info">
-                    <span className="user-name">{user?.name ?? 'Usuário'}</span>
-                    <span className="user-role">
-                        {user ? roleLabel[user.role] : ''}
-                    </span>
-                </div>
-
                 {/* Encerra a sessão no backend e volta para a tela de login. */}
->>>>>>> integracao-frontend-backend
                 <button
                     type="button"
                     className="logout-button"
-                    onClick={() => logout()}
-<<<<<<< HEAD
+                    onClick={handleLogout}
+                    disabled={isLoggingOut}
                     title="Encerrar sessão"
-=======
->>>>>>> integracao-frontend-backend
                 >
-                    Sair
+                    {isLoggingOut ? 'Saindo...' : 'Sair'}
                 </button>
+                {logoutError && <span role="alert">{logoutError}</span>}
             </div>
         </header>
     )
