@@ -1,6 +1,7 @@
 from django.contrib import admin
-from django.urls import path, include
+from django.urls import path, include, re_path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+from hidroscan.views import index
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -15,5 +16,5 @@ urlpatterns = [
     path('api/', include('resident_requests.urls')),
     path('api/', include('control.urls')),
     path('api/', include('reports.urls')),
-    path('', include('hidroscan.urls')),
+    re_path(r'^(?!api/|admin/|static/).*$', index, name='spa_fallback'),
 ]

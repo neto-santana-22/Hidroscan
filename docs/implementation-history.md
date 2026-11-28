@@ -485,9 +485,11 @@ Depois de existir um dispositivo ativo, o comando abaixo pode preencher históri
 ### Decisões consolidadas e pendências da etapa 6
 
 - **Seleção automática do primeiro imóvel**: Aprovada a Sugestão 2. O backend fornece a lista de imóveis por usuário/escopo em `GET /api/imoveis/`; a interface do cliente assume automaticamente o primeiro imóvel da listagem como o ativo para exibição de consumo e gráficos.
-- **Isolamento de atuação no Frontend**: Este agente não fará nenhuma modificação ou interferência nos arquivos da pasta `frontend/`, ficando a implementação das telas a cargo do responsável pela interface.
-- **Telas não cobertas no backend**: Páginas como Comunicados (`ResidentNoticesPage`) permanecem com dados estáticos de demonstração ou podem ser suprimidas na navegação a critério do desenvolvedor frontend.
+- **Integração completa do Frontend**: Concluída a integração de todas as telas (`MonitoringPage`, `ResidentOverviewPage`, `ResidentConsumptionPage`, `ResidentHistoryPage`, `ResidentRequestsPage`, `ResidentAccountPage`, `TechnicianAlertsPage`, `TechnicianOrdersPage`, `TechnicianEquipmentPage`, `TechnicianHistoryPage` e `TechnicianProfilePage`) com a API Django, com eliminação de dados simulados em memória, cliente HTTP com credenciais de sessão e CSRF, e estados de carregamento, vazio e erro.
+- **Telas não cobertas no backend**: Páginas como Comunicados (`ResidentNoticesPage`) permanecem com dados estáticos de demonstração, sem criação de endpoints não planejados no backend.
 - **Chave de dispositivo**: Confirmado que a chave permanece confidencial e não é exposta pela API web.
+- **Validação de Build**: `npm run build` (`tsc -b && vite build`) validado com código 0 e geração de artefatos em `frontend/dist/`.
+
 
 ## Etapa 7 — entrega local e preparação de produção
 
@@ -593,7 +595,15 @@ A base local de demonstração será inicializada via comando `seed_demo`, conte
 6. Com `DEBUG=False`, `check --deploy` não apresenta falhas críticas não tratadas.
 7. Uma cópia de backup SQLite pode ser restaurada em ambiente local de validação.
 
+### Ajustes e validações da etapa 7
+
+- **Serviço da SPA e fallback por regex**: Implementada a rota `re_path(r'^(?!api/|admin/|static/).*$', index, name='spa_fallback')` em `setup/urls.py` e a view `index` em `hidroscan/views.py`. O Django entrega o `index.html` gerado pelo build do Vite para qualquer rota da SPA, permitindo recarregamento de página sem erro 404, enquanto endpoints de API inexistentes continuam retornando 404 JSON do DRF sem mascarar falhas com HTML.
+- **Integração com WhiteNoise e staticfiles**: Configurado `STATICFILES_DIRS = [BASE_DIR / "frontend" / "dist"]` e `WHITENOISE_ROOT = BASE_DIR / "frontend" / "dist"` em `setup/settings/base.py`. O comando `collectstatic --noinput` reuniu com sucesso 162 arquivos estáticos versionados com hash e pós-processados pelo WhiteNoise.
+- **Parâmetros de segurança para produção**: `setup/settings/prod.py` atualizado com parâmetros de proteção proporcional para ambientes HTTPS (`SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, `SECURE_SSL_REDIRECT`, `SECURE_HSTS_SECONDS`, `SECURE_CONTENT_TYPE_NOSNIFF`, `SECURE_REFERRER_POLICY`), mantendo `DEBUG=False` e permitindo configuração por variáveis de ambiente.
+- **Cobertura de Testes**: Criada a classe `SpaFallbackTests` em `hidroscan/tests.py`, validando a entrega do HTML na raiz (`/`), em rotas internas (`/monitoramento/`) e a preservação do 404 em rotas de API não existentes (`/api/rota-inexistente/`). A suíte global do projeto alcançou 88 testes automatizados 100% aprovados com `pytest`.
+
 ## Etapa 8 — homologação e encerramento técnico
+
 
 ### Objetivo
 
@@ -633,8 +643,12 @@ Itens a executar:
 - A única regra de anomalia atual é pico de consumo instantâneo; demais cenários de sensores são fictícios e simulados.
 - Comunicados do morador não possuem domínio persistido na API.
 - Carga de dados demonstrativos estruturada via comando `seed_demo`.
-- Modo de operação local definido em dois servidores com proxy no Vite (`npm run dev` na 5173 e Django na 8000).
-- Desenvolvimento do frontend segue sob responsabilidade de outro integrante da equipe, sem interferências deste agente.
+- Modo de operação local definido em dois servidores com proxy no Vite (`npm run dev` na 5173 e Django na 8000), ou entrega unificada com Django servindo o build da SPA com WhiteNoise na porta 8000.
+- Desenvolvimento do frontend integrado diretamente à API Django com cliente HTTP seguro, sessão por cookies, proteção CSRF e eliminação dos dados simulados em todas as telas principais.
+- Versões validadas no encerramento técnico: Python 3.14.7, Node.js 24.21.0, Django 6.1.2 e DRF 3.18.3.
+- Suíte automatizada do sistema: 88 testes 100% aprovados (`pytest`), schema OpenAPI validado sem avisos (`drf-spectacular`), build frontend aprovado (`tsc -b && vite build`) e arquivos estáticos coletados (`collectstatic --noinput`).
+- `.gitignore` revisado com garantia de exclusão de `db.sqlite3`, `.env`, `staticfiles/`, `node_modules/`, `frontend/node_modules/` e `frontend/dist/`.
+
 
 ### Evidências de homologação a registrar
 

@@ -172,3 +172,9 @@ cython_debug/
 #.idea/
 
 # End of https://www.toptal.com/developers/gitignore/api/django
+
+# Arquivos estáticos coletados e frontend
+staticfiles/
+node_modules/
+frontend/node_modules/
+frontend/dist/

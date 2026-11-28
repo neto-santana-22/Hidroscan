@@ -176,3 +176,23 @@ class SeedDemoCommandTests(TestCase):
         call_command("seed_demo", stdout=out2)
         self.assertEqual(Reading.objects.filter(device=device).count(), 12)
         self.assertEqual(User.objects.filter(email="admin@hidroscan.local").count(), 1)
+
+
+class SpaFallbackTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+
+    def test_root_url_serves_spa_html(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/html", response["content-type"])
+
+    def test_internal_spa_route_serves_spa_html_without_404(self):
+        response = self.client.get("/monitoramento/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/html", response["content-type"])
+
+    def test_nonexistent_api_route_does_not_fall_back_to_spa_and_returns_404(self):
+        response = self.client.get("/api/rota-inexistente-12345/")
+        self.assertEqual(response.status_code, 404)
+
