@@ -5,7 +5,7 @@ import MainLayout from './layouts/MainLayout'
 import { useAuth } from './contexts/AuthContext'
 
 function App() {
-  const { isAuthenticated, login } = useAuth()
+  const { isAuthenticated, isLoading, login } = useAuth()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -28,6 +28,24 @@ function App() {
     } finally {
       setIsSubmitting(false)
     }
+  }
+
+  if (isLoading) {
+    return (
+      <main className="login-page">
+        <header className="login-header">
+          <a className="brand" href="/" aria-label="Hidroscan - início">
+            <span className="brand__icon">H</span>
+            <span>HIDROSCAN</span>
+          </a>
+        </header>
+        <section className="login-content">
+          <div className="login-card" style={{ textAlign: 'center', padding: '3rem 1.5rem' }}>
+            <p>Carregando sessão...</p>
+          </div>
+        </section>
+      </main>
+    )
   }
 
   if (isAuthenticated) {

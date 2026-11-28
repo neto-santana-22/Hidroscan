@@ -1,40 +1,135 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, useCallback, type FormEvent } from 'react'
 
-import {
-    residentRequests as initialRequests,
-    type ResidentRequest,
-} from '../data/ResidentData'
-
+import { getProperties } from '../api/monitoring'
+import { createResidentRequest, getResidentRequests } from '../api/operations'
+import type { Property, ResidentRequest } from '../api/types'
 import './ResidentRequestsPage.css'
 
+function formatDate(isoString: string): string {
+    try {
+        const d = new Date(isoString)
+        return d.toLocaleDateString('pt-BR')
+    } catch {
+        return isoString
+    }
+}
+
+function mapStatusLabel(status: string): string {
+    switch (status) {
+        case 'open':
+            return 'Aberta'
+        case 'under_review':
+            return 'Em análise'
+        case 'completed':
+            return 'Concluída'
+        case 'canceled':
+            return 'Cancelada'
+        default:
+            return status
+    }
+}
+
 function ResidentRequestsPage() {
-    const [requests, setRequests] = useState<ResidentRequest[]>(initialRequests)
+    const [property, setProperty] = useState<Property | null>(null)
+    const [requests, setRequests] = useState<ResidentRequest[]>([])
     const [category, setCategory] = useState('Vazamento')
     const [description, setDescription] = useState('')
     const [filter, setFilter] = useState('Todas')
     const [feedback, setFeedback] = useState('')
+    const [isSubmitting, setIsSubmitting] = useState(false)
+    const [isLoading, setIsLoading] = useState(true)
+    const [error, setError] = useState<string | null>(null)
 
-    function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    const loadData = useCallback(async () => {
+        setIsLoading(true)
+        setError(null)
+        try {
+            const [propsData, reqsData] = await Promise.all([
+                getProperties(),
+                getResidentRequests(),
+            ])
+            if (propsData.length > 0) {
+                setProperty(propsData[0])
+            }
+            setRequests(reqsData)
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Erro ao carregar solicitações.')
+        } finally {
+            setIsLoading(false)
+        }
+    }, [])
+
+    useEffect(() => {
+        loadData()
+    }, [loadData])
+
+    async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault()
-
-        const newRequest: ResidentRequest = {
-            id: `SOL-${String(Date.now()).slice(-6)}`,
-            title: category,
-            date: new Date().toLocaleDateString('pt-BR'),
-            status: 'Em análise',
+        if (!property) {
+            setFeedback('Nenhum imóvel disponível para registrar a solicitação.')
+            return
         }
 
-        setRequests((previous) => [newRequest, ...previous])
-        setDescription('')
-        setCategory('Vazamento')
-        setFeedback(
-            `Solicitação ${newRequest.id} registrada nesta demonstração.`,
-        )
+        setIsSubmitting(true)
+        setFeedback('')
+
+        try {
+            const created = await createResidentRequest({
+                property: property.id,
+                title: category,
+                description: description.trim(),
+            })
+
+            setRequests((previous) => [created, ...previous])
+            setDescription('')
+            setCategory('Vazamento')
+            setFeedback(`Solicitação SOL-${String(created.id).padStart(4, '0')} registrada com sucesso no sistema.`)
+        } catch (err) {
+            setFeedback(err instanceof Error ? err.message : 'Erro ao registrar solicitação.')
+        } finally {
+            setIsSubmitting(false)
+        }
     }
 
     const filteredRequests = requests.filter((request) => {
-        return filter === 'Todas' || request.status === filter
+        if (filter === 'Todas') return true
+        return mapStatusLabel(request.status) === filter
     })
+
+    if (isLoading) {
+        return (
+            <div className="resident-requests">
+                <header className="resident-requests__heading">
+                    <div>
+                        <span className="resident-requests__eyebrow">ÁREA DO MORADOR / SOLICITAÇÕES</span>
+                        <h1>Minhas solicitações</h1>
+                    </div>
+                </header>
+                <div className="state-card state-card--loading">
+                    <p>Carregando solicitações...</p>
+                </div>
+            </div>
+        )
+    }
+
+    if (error) {
+        return (
+            <div className="resident-requests">
+                <header className="resident-requests__heading">
+                    <div>
+                        <span className="resident-requests__eyebrow">ÁREA DO MORADOR / SOLICITAÇÕES</span>
+                        <h1>Minhas solicitações</h1>
+                    </div>
+                </header>
+                <div className="state-card state-card--error">
+                    <p>{error}</p>
+                    <button className="retry-button" type="button" onClick={() => loadData()}>
+                        Tentar novamente
+                    </button>
+                </div>
+            </div>
+        )
+    }
 
     return (
         <div className="resident-requests">
@@ -44,10 +139,12 @@ function ResidentRequestsPage() {
                         ÁREA DO MORADOR / SOLICITAÇÕES
                     </span>
                     <h1>Minhas solicitações</h1>
-                    <p>Registre ocorrências e acompanhe seus atendimentos.</p>
+                    <p>
+                        {property
+                            ? `Registre ocorrências e acompanhe seus atendimentos para ${property.name}.`
+                            : 'Registre ocorrências e acompanhe seus atendimentos.'}
+                    </p>
                 </div>
-
-                <span className="resident-requests__demo">Dados simulados</span>
             </header>
 
             <section className="resident-requests__panel">
@@ -81,9 +178,9 @@ function ResidentRequestsPage() {
                             id="request-description"
                             value={description}
                             onChange={(event) => setDescription(event.target.value)}
-                            placeholder="Descreva sua solicitação..."
+                            placeholder="Descreva sua solicitação com detalhes..."
                             rows={4}
-                            minLength={10}
+                            minLength={5}
                             maxLength={1000}
                             required
                         />
@@ -95,8 +192,12 @@ function ResidentRequestsPage() {
                         </p>
                     )}
 
-                    <button type="submit" className="resident-requests__submit">
-                        Registrar solicitação
+                    <button
+                        type="submit"
+                        className="resident-requests__submit"
+                        disabled={isSubmitting || !property}
+                    >
+                        {isSubmitting ? 'Registrando...' : 'Registrar solicitação'}
                     </button>
                 </form>
             </section>
@@ -114,9 +215,10 @@ function ResidentRequestsPage() {
                         onChange={(event) => setFilter(event.target.value)}
                     >
                         <option value="Todas">Todas</option>
+                        <option value="Aberta">Abertas</option>
                         <option value="Em análise">Em análise</option>
-                        <option value="Em andamento">Em andamento</option>
                         <option value="Concluída">Concluídas</option>
+                        <option value="Cancelada">Canceladas</option>
                     </select>
                 </div>
 
@@ -127,16 +229,19 @@ function ResidentRequestsPage() {
                                 <div>
                                     <strong>{request.title}</strong>
                                     <span>
-                                        {request.id} · Registrada em {request.date}
+                                        SOL-{String(request.id).padStart(4, '0')} · Registrada em {formatDate(request.created_at)}
                                     </span>
+                                    {request.resolution && (
+                                        <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--color-text-secondary)' }}>
+                                            Resolução: {request.resolution}
+                                        </p>
+                                    )}
                                 </div>
 
                                 <span
-                                    className={`resident-request-item__status resident-request-item__status--${request.status
-                                        .toLowerCase()
-                                        .replace(' ', '-')}`}
+                                    className={`resident-request-item__status resident-request-item__status--${request.status}`}
                                 >
-                                    {request.status}
+                                    {mapStatusLabel(request.status)}
                                 </span>
                             </article>
                         ))
@@ -147,11 +252,6 @@ function ResidentRequestsPage() {
                     )}
                 </div>
             </section>
-
-            <p className="resident-requests__disclaimer">
-                Os registros são locais e demonstrativos. O envio real será integrado
-                ao backend.
-            </p>
         </div>
     )
 }

@@ -1,46 +1,19 @@
-
 import {
     createContext,
     useContext,
+    useEffect,
     useState,
     type ReactNode,
 } from 'react'
 
+import { getMe, login as apiLogin, logout as apiLogout } from '../api/auth'
 import type {
     AuthContextData,
     LoginCredentials,
     User,
-    UserRole,
 } from '../types/auth'
 
 const AuthContext = createContext<AuthContextData | undefined>(undefined)
-
-const demoUsers: Record<UserRole, User> = {
-    morador: {
-        id: '1',
-        name: 'Maria Silva',
-        email: 'morador@hidroscan.com',
-        role: 'morador',
-    },
-    operador: {
-        id: '2',
-        name: 'Carlos Santos',
-        email: 'operador@hidroscan.com',
-        role: 'operador',
-    },
-    tecnico: {
-        id: '3',
-        name: 'João Oliveira',
-        email: 'tecnico@hidroscan.com',
-        role: 'tecnico',
-    },
-    administrador: {
-        id: '4',
-        name: 'Ana Costa',
-        email: 'admin@hidroscan.com',
-        role: 'administrador',
-    },
-}
 
 interface AuthProviderProps {
     children: ReactNode
@@ -48,23 +21,58 @@ interface AuthProviderProps {
 
 export function AuthProvider({ children }: AuthProviderProps) {
     const [user, setUser] = useState<User | null>(null)
+    const [isLoading, setIsLoading] = useState(true)
 
-    async function login(credentials: LoginCredentials) {
-        const email = credentials.email.trim().toLowerCase()
+    useEffect(() => {
+        let mounted = true
 
-        const matchedUser = Object.values(demoUsers).find(
-            (demoUser) => demoUser.email === email,
-        )
-
-        if (!matchedUser || !credentials.password.trim()) {
-            throw new Error('E-mail ou senha inválidos.')
+        async function restoreSession() {
+            try {
+                const apiUser = await getMe()
+                if (mounted && apiUser) {
+                    setUser({
+                        id: String(apiUser.id),
+                        name: apiUser.name || apiUser.email,
+                        email: apiUser.email,
+                        role: apiUser.role,
+                    })
+                }
+            } catch {
+                if (mounted) {
+                    setUser(null)
+                }
+            } finally {
+                if (mounted) {
+                    setIsLoading(false)
+                }
+            }
         }
 
-        setUser(matchedUser)
+        restoreSession()
+
+        return () => {
+            mounted = false
+        }
+    }, [])
+
+    async function login(credentials: LoginCredentials) {
+        const apiUser = await apiLogin(credentials)
+        setUser({
+            id: String(apiUser.id),
+            name: apiUser.name || apiUser.email,
+            email: apiUser.email,
+            role: apiUser.role,
+        })
     }
 
-    function logout() {
-        setUser(null)
+    async function logout() {
+        try {
+            await apiLogout()
+        } catch {
+            // Continua limpeza de estado local mesmo com falha de rede
+        } finally {
+            setUser(null)
+        }
     }
 
     return (
@@ -72,7 +80,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
             value={{
                 user,
                 isAuthenticated: user !== null,
-                isLoading: false,
+                isLoading,
                 login,
                 logout,
             }}

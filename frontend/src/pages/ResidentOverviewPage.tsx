@@ -1,4 +1,4 @@
-
+import { useEffect, useState, useCallback } from 'react'
 import {
     CartesianGrid,
     Line,
@@ -9,16 +9,156 @@ import {
     YAxis,
 } from 'recharts'
 
-import {
-    residentConsumption,
-    residentNotices,
-    residentRequests,
-    residentSummary,
-} from '../data/ResidentData'
-
+import { useAuth } from '../contexts/AuthContext'
+import { getProperties, getPropertyReadings } from '../api/monitoring'
+import { getResidentRequests } from '../api/operations'
+import type { Property, Reading, ResidentRequest } from '../api/types'
+import { residentNotices } from '../data/ResidentData'
 import './ResidentOverviewPage.css'
 
+interface DailyConsumptionPoint {
+    day: string
+    consumption: number
+}
+
+function formatDate(isoString: string): string {
+    try {
+        const d = new Date(isoString)
+        return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
+    } catch {
+        return isoString
+    }
+}
+
+function formatStatusLabel(status: string): string {
+    switch (status) {
+        case 'open':
+            return 'Aberta'
+        case 'under_review':
+            return 'Em análise'
+        case 'completed':
+            return 'Concluída'
+        case 'canceled':
+            return 'Cancelada'
+        default:
+            return status
+    }
+}
+
 function ResidentOverviewPage() {
+    const { user } = useAuth()
+    const [property, setProperty] = useState<Property | null>(null)
+    const [readings, setReadings] = useState<DailyConsumptionPoint[]>([])
+    const [requests, setRequests] = useState<ResidentRequest[]>([])
+    const [totalConsumption, setTotalConsumption] = useState<number>(0)
+    const [lastReadingDate, setLastReadingDate] = useState<string>('Sem leituras')
+    const [isLoading, setIsLoading] = useState(true)
+    const [error, setError] = useState<string | null>(null)
+
+    const loadData = useCallback(async () => {
+        setIsLoading(true)
+        setError(null)
+        try {
+            const [properties, reqs] = await Promise.all([
+                getProperties(),
+                getResidentRequests(),
+            ])
+
+            setRequests(reqs)
+
+            if (properties.length > 0) {
+                const activeProp = properties[0]
+                setProperty(activeProp)
+
+                const rawReadings = await getPropertyReadings(activeProp.id, 15)
+                let total = 0
+                const points: DailyConsumptionPoint[] = rawReadings
+                    .slice()
+                    .reverse()
+                    .map((r: Reading) => {
+                        const val = Number(r.consumption) || 0
+                        total += val
+                        return {
+                            day: formatDate(r.measured_at),
+                            consumption: val,
+                        }
+                    })
+
+                setTotalConsumption(total)
+                setReadings(points)
+
+                if (rawReadings.length > 0) {
+                    setLastReadingDate(new Date(rawReadings[0].measured_at).toLocaleDateString('pt-BR'))
+                }
+            } else {
+                setProperty(null)
+                setReadings([])
+            }
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Erro ao carregar dados do morador.')
+        } finally {
+            setIsLoading(false)
+        }
+    }, [])
+
+    useEffect(() => {
+        loadData()
+    }, [loadData])
+
+    if (isLoading) {
+        return (
+            <div className="resident-page">
+                <header className="resident-heading">
+                    <div>
+                        <span className="resident-eyebrow">ÁREA DO MORADOR / VISÃO GERAL</span>
+                        <h1>Carregando dados...</h1>
+                    </div>
+                </header>
+                <div className="state-card state-card--loading">
+                    <p>Consultando suas informações de consumo e solicitações...</p>
+                </div>
+            </div>
+        )
+    }
+
+    if (error) {
+        return (
+            <div className="resident-page">
+                <header className="resident-heading">
+                    <div>
+                        <span className="resident-eyebrow">ÁREA DO MORADOR / VISÃO GERAL</span>
+                        <h1>Visão Geral</h1>
+                    </div>
+                </header>
+                <div className="state-card state-card--error">
+                    <p>{error}</p>
+                    <button className="retry-button" type="button" onClick={() => loadData()}>
+                        Tentar novamente
+                    </button>
+                </div>
+            </div>
+        )
+    }
+
+    if (!property) {
+        return (
+            <div className="resident-page">
+                <header className="resident-heading">
+                    <div>
+                        <span className="resident-eyebrow">ÁREA DO MORADOR / VISÃO GERAL</span>
+                        <h1>Olá, {user?.name?.split(' ')[0] || 'Morador'}</h1>
+                    </div>
+                </header>
+                <div className="state-card state-card--empty">
+                    <p>Nenhum imóvel vinculado à sua conta no momento.</p>
+                </div>
+            </div>
+        )
+    }
+
+    const userName = user?.name ? user.name.split(' ')[0] : 'Morador'
+    const dailyAverage = readings.length > 0 ? (totalConsumption / readings.length).toFixed(2) : '0,00'
+
     return (
         <div className="resident-page">
             <header className="resident-heading">
@@ -26,78 +166,56 @@ function ResidentOverviewPage() {
                     <span className="resident-eyebrow">
                         ÁREA DO MORADOR / VISÃO GERAL
                     </span>
-
-                    <h1>Olá, {residentSummary.consumerName.split(' ')[0]}</h1>
-
+                    <h1>Olá, {userName}</h1>
                     <p>
                         Acompanhe seu consumo de água e as informações da sua unidade.
                     </p>
-
                     <span className="resident-unit">
-                        {residentSummary.unit}
+                        {property.name} — {property.address}
                     </span>
                 </div>
-
-                <span className="resident-demo">Dados simulados</span>
             </header>
 
             <section className="resident-indicators">
                 <article className="resident-card">
-                    <span className="resident-card__label">
-                        Consumo no mês
-                    </span>
-
+                    <span className="resident-card__label">Consumo no período</span>
                     <div className="resident-card__value">
-                        <strong>{residentSummary.currentConsumption}</strong>
-                        <span>{residentSummary.consumptionUnit}</span>
-                    </div>
-
-                    <span className="resident-card__detail">
-                        Leitura atualizada em {residentSummary.lastReading}
-                    </span>
-                </article>
-
-                <article className="resident-card">
-                    <span className="resident-card__label">
-                        Média diária
-                    </span>
-
-                    <div className="resident-card__value">
-                        <strong>{residentSummary.dailyAverage}</strong>
-                        <span>m³/dia</span>
-                    </div>
-
-                    <span className="resident-card__detail">
-                        Média de consumo diário
-                    </span>
-                </article>
-
-                <article className="resident-card">
-                    <span className="resident-card__label">
-                        Mês anterior
-                    </span>
-
-                    <div className="resident-card__value">
-                        <strong>{residentSummary.previousConsumption}</strong>
+                        <strong>{totalConsumption.toFixed(2)}</strong>
                         <span>m³</span>
                     </div>
-
                     <span className="resident-card__detail">
-                        Consumo do período anterior
+                        Última leitura: {lastReadingDate}
                     </span>
                 </article>
 
                 <article className="resident-card">
-                    <span className="resident-card__label">
-                        Comparativo
-                    </span>
-
-                    <div className="resident-card__comparison">
-                        <strong>↓ 12,7%</strong>
+                    <span className="resident-card__label">Média diária</span>
+                    <div className="resident-card__value">
+                        <strong>{dailyAverage}</strong>
+                        <span>m³/dia</span>
                     </div>
-
                     <span className="resident-card__detail">
-                        {residentSummary.comparison}
+                        Média no período registrado
+                    </span>
+                </article>
+
+                <article className="resident-card">
+                    <span className="resident-card__label">Leituras realizadas</span>
+                    <div className="resident-card__value">
+                        <strong>{readings.length}</strong>
+                    </div>
+                    <span className="resident-card__detail">
+                        Registros no histórico recente
+                    </span>
+                </article>
+
+                <article className="resident-card">
+                    <span className="resident-card__label">Solicitações</span>
+                    <div className="resident-card__value">
+                        <strong>{requests.length}</strong>
+                    </div>
+                    <span className="resident-card__detail">
+                        {requests.filter(r => r.status === 'open' || r.status === 'under_review').length} em andamento
                     </span>
                 </article>
             </section>
@@ -107,96 +225,94 @@ function ResidentOverviewPage() {
                     <div className="resident-panel__header">
                         <div>
                             <h2>Histórico de consumo</h2>
-                            <p>Consumo diário registrado durante outubro.</p>
+                            <p>Consumo diário registrado pelo hidrômetro.</p>
                         </div>
-
-                        <span className="resident-panel__unit">
-                            m³/dia
-                        </span>
+                        <span className="resident-panel__unit">m³</span>
                     </div>
 
                     <div className="resident-chart">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <LineChart
-                                data={residentConsumption}
-                                margin={{
-                                    top: 15,
-                                    right: 12,
-                                    bottom: 5,
-                                    left: -15,
-                                }}
-                            >
-                                <CartesianGrid
-                                    strokeDasharray="3 3"
-                                    stroke="var(--color-border)"
-                                />
-
-                                <XAxis
-                                    dataKey="day"
-                                    tick={{
-                                        fill: 'var(--color-text-secondary)',
-                                        fontSize: 11,
+                        {readings.length === 0 ? (
+                            <div className="state-card state-card--empty">
+                                <p>Sem histórico de consumo registrado.</p>
+                            </div>
+                        ) : (
+                            <ResponsiveContainer width="100%" height="100%">
+                                <LineChart
+                                    data={readings}
+                                    margin={{
+                                        top: 15,
+                                        right: 12,
+                                        bottom: 5,
+                                        left: -15,
                                     }}
-                                    axisLine={{ stroke: 'var(--color-border)' }}
-                                    tickLine={false}
-                                />
-
-                                <YAxis
-                                    tick={{
-                                        fill: 'var(--color-text-secondary)',
-                                        fontSize: 11,
-                                    }}
-                                    axisLine={false}
-                                    tickLine={false}
-                                />
-
-                                <Tooltip
-                                    formatter={(value) => [
-                                        `${Number(value).toFixed(2)} m³`,
-                                        'Consumo',
-                                    ]}
-                                    contentStyle={{
-                                        backgroundColor: 'var(--color-background)',
-                                        border: '1px solid var(--color-border)',
-                                        borderRadius: '8px',
-                                        color: 'var(--color-text)',
-                                    }}
-                                />
-
-                                <Line
-                                    type="monotone"
-                                    dataKey="consumption"
-                                    name="Consumo"
-                                    stroke="#087EBA"
-                                    strokeWidth={2.5}
-                                    dot={{ r: 3, fill: '#087EBA' }}
-                                    activeDot={{ r: 5 }}
-                                />
-                            </LineChart>
-                        </ResponsiveContainer>
+                                >
+                                    <CartesianGrid
+                                        strokeDasharray="3 3"
+                                        stroke="var(--color-border)"
+                                    />
+                                    <XAxis
+                                        dataKey="day"
+                                        tick={{
+                                            fill: 'var(--color-text-secondary)',
+                                            fontSize: 11,
+                                        }}
+                                        axisLine={{ stroke: 'var(--color-border)' }}
+                                        tickLine={false}
+                                    />
+                                    <YAxis
+                                        tick={{
+                                            fill: 'var(--color-text-secondary)',
+                                            fontSize: 11,
+                                        }}
+                                        axisLine={false}
+                                        tickLine={false}
+                                    />
+                                    <Tooltip
+                                        formatter={(value) => [
+                                            `${Number(value).toFixed(2)} m³`,
+                                            'Consumo',
+                                        ]}
+                                        contentStyle={{
+                                            backgroundColor: 'var(--color-background)',
+                                            border: '1px solid var(--color-border)',
+                                            borderRadius: '8px',
+                                            color: 'var(--color-text)',
+                                        }}
+                                    />
+                                    <Line
+                                        type="monotone"
+                                        dataKey="consumption"
+                                        name="Consumo"
+                                        stroke="#087EBA"
+                                        strokeWidth={2.5}
+                                        dot={{ r: 3, fill: '#087EBA' }}
+                                        activeDot={{ r: 5 }}
+                                    />
+                                </LineChart>
+                            </ResponsiveContainer>
+                        )}
                     </div>
                 </article>
 
                 <article className="resident-panel resident-supply">
                     <div className="resident-panel__header">
                         <div>
-                            <h2>Situação do abastecimento</h2>
-                            <p>Condição atual do fornecimento.</p>
+                            <h2>Situação da unidade</h2>
+                            <p>Condição cadastrada do imóvel.</p>
                         </div>
                     </div>
 
                     <div className="resident-supply__status">
                         <span className="resident-supply__indicator" />
-
                         <div>
-                            <strong>{residentSummary.supplyStatus}</strong>
-                            <p>Sem interrupções informadas.</p>
+                            <strong>{property.active ? 'Ativo e monitorado' : 'Inativo'}</strong>
+                            <p>{property.region_name ? `Região: ${property.region_name}` : 'Abastecimento normal'}</p>
                         </div>
                     </div>
 
                     <div className="resident-supply__footer">
-                        <span>Unidade consumidora</span>
-                        <strong>001245</strong>
+                        <span>Código do imóvel</span>
+                        <strong>{property.id}</strong>
                     </div>
                 </article>
             </section>
@@ -216,7 +332,6 @@ function ResidentOverviewPage() {
                                 <span
                                     className={`resident-notice__indicator resident-notice__indicator--${notice.type}`}
                                 />
-
                                 <div className="resident-list__content">
                                     <strong>{notice.title}</strong>
                                     <p>{notice.description}</p>
@@ -236,32 +351,30 @@ function ResidentOverviewPage() {
                     </div>
 
                     <div className="resident-list">
-                        {residentRequests.map((request) => (
-                            <div className="resident-request" key={request.id}>
-                                <div className="resident-list__content">
-                                    <strong>{request.title}</strong>
-                                    <span>
-                                        {request.id} · {request.date}
+                        {requests.length === 0 ? (
+                            <div className="state-card state-card--empty">
+                                <p>Nenhuma solicitação registrada.</p>
+                            </div>
+                        ) : (
+                            requests.slice(0, 5).map((request) => (
+                                <div className="resident-request" key={request.id}>
+                                    <div className="resident-list__content">
+                                        <strong>{request.title}</strong>
+                                        <span>
+                                            SOL-{String(request.id).padStart(4, '0')} · {formatDate(request.created_at)}
+                                        </span>
+                                    </div>
+                                    <span
+                                        className={`resident-request__status resident-request__status--${request.status}`}
+                                    >
+                                        {formatStatusLabel(request.status)}
                                     </span>
                                 </div>
-
-                                <span
-                                    className={`resident-request__status resident-request__status--${request.status
-                                        .toLowerCase()
-                                        .replace(' ', '-')}`}
-                                >
-                                    {request.status}
-                                </span>
-                            </div>
-                        ))}
+                            ))
+                        )}
                     </div>
                 </article>
             </section>
-
-            <p className="resident-disclaimer">
-                Os dados apresentados são fictícios e utilizados exclusivamente
-                para demonstração da plataforma.
-            </p>
         </div>
     )
 }

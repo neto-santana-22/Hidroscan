@@ -1,12 +1,25 @@
-
 import './Header.css'
+import { useAuth } from '../contexts/AuthContext'
 
 interface HeaderProps {
     onMenuToggle: () => void
     menuOpen: boolean
 }
 
+const roleLabels: Record<string, string> = {
+    morador: 'Morador',
+    operador: 'Operador',
+    tecnico: 'Técnico',
+    administrador: 'Administrador',
+}
+
 function Header({ onMenuToggle, menuOpen }: HeaderProps) {
+    const { user, logout } = useAuth()
+
+    const displayName = user?.name || user?.email || 'Usuário'
+    const displayRole = user?.role ? (roleLabels[user.role] || user.role) : 'Usuário'
+    const avatarInitial = displayName.charAt(0).toUpperCase()
+
     return (
         <header className="app-header">
             <div className="app-header__left">
@@ -29,12 +42,23 @@ function Header({ onMenuToggle, menuOpen }: HeaderProps) {
             </div>
 
             <div className="app-header__user">
-                <div className="user-avatar">U</div>
+                <div className="user-avatar" title={displayName}>
+                    {avatarInitial}
+                </div>
 
                 <div className="user-info">
-                    <span className="user-name">Usuário</span>
-                    <span className="user-role">Operador</span>
+                    <span className="user-name">{displayName}</span>
+                    <span className="user-role">{displayRole}</span>
                 </div>
+
+                <button
+                    type="button"
+                    className="logout-button"
+                    onClick={() => logout()}
+                    title="Encerrar sessão"
+                >
+                    Sair
+                </button>
             </div>
         </header>
     )

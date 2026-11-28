@@ -1,18 +1,32 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 
 import { useAuth } from '../contexts/AuthContext'
-import { residentSummary } from '../data/ResidentData'
-
+import { getProperties } from '../api/monitoring'
+import type { Property } from '../api/types'
 import './ResidentAccountPage.css'
 
 function ResidentAccountPage() {
     const { user } = useAuth()
-
+    const [property, setProperty] = useState<Property | null>(null)
     const [name, setName] = useState(user?.name ?? '')
-    const [email, setEmail] = useState(user?.email ?? '')
-    const [phone, setPhone] = useState('(00) 00000-0000')
-    const [address, setAddress] = useState('Endereço demonstrativo')
+    const [email] = useState(user?.email ?? '')
     const [feedback, setFeedback] = useState('')
+
+    useEffect(() => {
+        let mounted = true
+        getProperties()
+            .then((props) => {
+                if (mounted && props.length > 0) {
+                    setProperty(props[0])
+                }
+            })
+            .catch(() => {
+                // silencioso
+            })
+        return () => {
+            mounted = false
+        }
+    }, [])
 
     if (!user) {
         return null
@@ -20,7 +34,7 @@ function ResidentAccountPage() {
 
     function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault()
-        setFeedback('Alterações registradas apenas nesta demonstração.')
+        setFeedback('Os dados cadastrais de perfil são sincronizados com a sessão do sistema.')
     }
 
     return (
@@ -31,10 +45,8 @@ function ResidentAccountPage() {
                         ÁREA DO MORADOR / MINHA CONTA
                     </span>
                     <h1>Minha conta</h1>
-                    <p>Consulte e atualize seus dados cadastrais.</p>
+                    <p>Consulte seus dados cadastrais e as unidades vinculadas ao seu perfil.</p>
                 </div>
-
-                <span className="resident-account__demo">Dados simulados</span>
             </header>
 
             <section className="resident-account__profile">
@@ -45,7 +57,7 @@ function ResidentAccountPage() {
                 <div>
                     <h2>{name || 'Morador'}</h2>
                     <p>{email}</p>
-                    <span>Perfil de morador</span>
+                    <span>Perfil de {user.role}</span>
                 </div>
             </section>
 
@@ -63,7 +75,7 @@ function ResidentAccountPage() {
                                 id="account-name"
                                 value={name}
                                 onChange={(event) => setName(event.target.value)}
-                                required
+                                disabled
                             />
                         </div>
 
@@ -73,27 +85,7 @@ function ResidentAccountPage() {
                                 id="account-email"
                                 type="email"
                                 value={email}
-                                onChange={(event) => setEmail(event.target.value)}
-                                required
-                            />
-                        </div>
-
-                        <div className="resident-account__field">
-                            <label htmlFor="account-phone">Telefone</label>
-                            <input
-                                id="account-phone"
-                                value={phone}
-                                onChange={(event) => setPhone(event.target.value)}
-                                placeholder="(00) 00000-0000"
-                            />
-                        </div>
-
-                        <div className="resident-account__field">
-                            <label htmlFor="account-address">Endereço</label>
-                            <input
-                                id="account-address"
-                                value={address}
-                                onChange={(event) => setAddress(event.target.value)}
+                                disabled
                             />
                         </div>
                     </div>
@@ -103,8 +95,6 @@ function ResidentAccountPage() {
                             {feedback}
                         </p>
                     )}
-
-                    <button type="submit">Salvar alterações</button>
                 </form>
             </section>
 
@@ -117,20 +107,20 @@ function ResidentAccountPage() {
                 <div className="resident-account__unit">
                     <div>
                         <span>Identificação da unidade</span>
-                        <strong>{residentSummary.unit}</strong>
+                        <strong>{property ? property.name : 'Nenhum imóvel vinculado'}</strong>
                     </div>
 
                     <div>
-                        <span>Responsável</span>
-                        <strong>{name || user.name}</strong>
+                        <span>Endereço</span>
+                        <strong>{property ? property.address : '—'}</strong>
+                    </div>
+
+                    <div>
+                        <span>Situação</span>
+                        <strong>{property ? (property.active ? 'Ativa' : 'Inativa') : '—'}</strong>
                     </div>
                 </div>
             </section>
-
-            <p className="resident-account__disclaimer">
-                A edição é demonstrativa. A atualização real dos dados será realizada
-                pela API do sistema.
-            </p>
         </div>
     )
 }
