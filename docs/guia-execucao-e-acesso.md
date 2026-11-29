@@ -55,19 +55,7 @@ cd ..
 
 ## Passo 3 — Garantir o arquivo `.env` configurado
 
-O Django lê as variáveis de ambiente do arquivo `.env` na raiz do projeto (`setup/settings/base.py`). Se o `.env` ainda não existir, crie-o com o conteúdo mínimo abaixo:
-
-```env
-SECRET_KEY=troque-por-uma-chave-secreta-longa-e-aleatoria
-DEBUG=True
-ALLOWED_HOSTS=localhost,127.0.0.1
-EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
-DEFAULT_FROM_EMAIL=noreply@hidroscan.local
-TIME_ZONE=UTC
-NUM_PROXIES=0
-```
-
-> **Importante:** `SECRET_KEY` é obrigatória. Sem ela, o Django não inicia.
+O Django lê as variáveis do arquivo `.env` na raiz do projeto. Se o arquivo ainda não existir, copie o `.env.example` para `.env` e preencha `SECRET_KEY` com um valor exclusivo. Para gerar a chave em um terminal privado, execute `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
 
 ---
 
@@ -81,13 +69,13 @@ Na **raiz do projeto**, com o `(venv)` ativado:
    python manage.py migrate
    ```
 
-2. **Popule os dados iniciais de demonstração (usuários, região, imóvel, dispositivo e 12 leituras):**
+2. **Configure as credenciais de demonstração no `.env` local.** Gere cinco valores aleatórios distintos para as variáveis `DEMO_*` listadas no `.env.example`. Use um gerenciador de senhas ou execute `python -c "import secrets; print(secrets.token_urlsafe(32))"` uma vez para cada valor em um terminal privado. Em seguida, popule os dados de demonstração.
 
    ```bash
    python manage.py seed_demo
    ```
 
-> O comando `seed_demo` (`hidroscan/management/commands/seed_demo.py`) é idempotente e pode ser executado novamente sem duplicar registros.
+> O comando `seed_demo` funciona em desenvolvimento. Novas execuções preservam os registros e as credenciais existentes.
 
 Em uma base nova, a última das 12 leituras de demonstração tem um incremento de 10 m³, suficiente para gerar um alerta com a configuração padrão. Se o dispositivo já tiver leituras, o comando preserva a série existente.
 
@@ -157,12 +145,14 @@ Abra `http://localhost:5173/` ou `http://127.0.0.1:5173/` e faça login. Se rece
 
 Abra a tela de login na URL do modo escolhido e use uma das contas criadas pelo `seed_demo`.
 
-| Perfil | E-mail | Senha | Observação |
+| Perfil | E-mail | Variável com a senha local | Observação |
 | --- | --- | --- | --- |
-| **Administrador** | `admin@hidroscan.local` | `admin123456` | Acesso total aos imóveis e ao Django Admin (`/admin/`) |
-| **Operador** | `operador@hidroscan.local` | `operador123` | Acesso operacional à Região Central |
-| **Técnico** | `tecnico@hidroscan.local` | `tecnico123` | Já criado com e-mail verificado no `seed_demo` |
-| **Morador** | `morador@hidroscan.local` | `morador123` | Acesso ao imóvel `Condomínio das Águas` (`HIDRO-001`) |
+| **Administrador** | `admin@hidroscan.local` | `DEMO_ADMIN_PASSWORD` | Acesso total aos imóveis e ao Django Admin (`/admin/`) |
+| **Operador** | `operador@hidroscan.local` | `DEMO_OPERATOR_PASSWORD` | Acesso operacional à Região Central |
+| **Técnico** | `tecnico@hidroscan.local` | `DEMO_TECHNICIAN_PASSWORD` | Já criado com e-mail verificado no `seed_demo` |
+| **Morador** | `morador@hidroscan.local` | `DEMO_RESIDENT_PASSWORD` | Acesso ao imóvel `Condomínio das Águas` (`HIDRO-001`) |
+
+Se você já tinha uma base de demonstração com as credenciais padrão antigas, troque as senhas das quatro contas e a chave do dispositivo pelo Django Admin. Use as novas senhas ao entrar e atualize os valores guardados no navegador.
 
 Para testar outro perfil, clique em **Sair** na interface (para encerrar a sessão atual) e faça login novamente com o e-mail e a senha do próximo perfil.
 

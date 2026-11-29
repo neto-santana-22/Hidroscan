@@ -82,20 +82,20 @@ Copy-Item .env.example .env
 cp .env.example .env
 ```
 
-Edite o arquivo `.env` e defina obrigatoriamente uma chave secreta em `SECRET_KEY`. Variáveis suportadas por `setup/settings/base.py`:
+Edite o arquivo `.env` e preencha `SECRET_KEY` com um valor exclusivo. Para gerar a chave em um terminal privado, execute `python -c "import secrets; print(secrets.token_urlsafe(48))"`. As configurações do Django usam estas variáveis:
 
 | Variável | Obrigatória | Padrão | Finalidade |
 | --- | --- | --- | --- |
 | `SECRET_KEY` | Sim | — | Chave criptográfica do Django |
 | `DEBUG` | Não | `False` | Modo de depuração (`True` em desenvolvimento; `setup/settings/dev.py` força `True`) |
 | `ALLOWED_HOSTS` | Não | `[]` | Hosts permitidos (ex.: `localhost,127.0.0.1`) |
-| `EMAIL_BACKEND` | Não | `django.core.mail.backends.console.EmailBackend` | Backend de envio de e-mails |
+| `EMAIL_BACKEND` | Não | Console em desenvolvimento e SMTP em produção | Backend de envio de e-mails |
 | `DEFAULT_FROM_EMAIL` | Não | `noreply@hidroscan.local` | Remetente padrão dos e-mails |
 | `TIME_ZONE` | Não | `UTC` | Fuso horário do backend |
 | `NUM_PROXIES` | Não | `0` | Quantidade de proxies reversos confiáveis para throttling |
 | `ALERT_CONSUMPTION_THRESHOLD` | Não | `10.000` | Limite incremental de consumo (m³) para geração de alertas |
 
-Em produção (`setup/settings/prod.py`), também podem ser configuradas `SESSION_COOKIE_SECURE` (padrão `True`), `CSRF_COOKIE_SECURE` (padrão `True`), `SECURE_SSL_REDIRECT` (padrão `False`) e `SECURE_HSTS_SECONDS` (padrão `0`).
+Em produção (`setup/settings/prod.py`), use SMTP ou outro backend de entrega de e-mails. O Django recusa os backends que escrevem os e-mails no console ou em arquivos. Também podem ser configuradas `SESSION_COOKIE_SECURE` (padrão `True`), `CSRF_COOKIE_SECURE` (padrão `True`), `SECURE_SSL_REDIRECT` (padrão `False`) e `SECURE_HSTS_SECONDS` (padrão `0`).
 
 ### 6. Configurar e inicializar o banco de dados
 
@@ -107,7 +107,9 @@ python manage.py migrate
 
 ### 7. Popular dados iniciais (opcional para demonstração local)
 
-Para criar uma base local pronta para testes com os quatro perfis de usuário (`admin@hidroscan.local`, `operador@hidroscan.local`, `tecnico@hidroscan.local` e `morador@hidroscan.local`), região, imóvel, dispositivo (`HIDRO-001`) e 12 leituras iniciais, execute o comando idempotente:
+Preencha no `.env` local as variáveis `DEMO_ADMIN_PASSWORD`, `DEMO_OPERATOR_PASSWORD`, `DEMO_TECHNICIAN_PASSWORD`, `DEMO_RESIDENT_PASSWORD` e `DEMO_DEVICE_KEY` com cinco valores aleatórios distintos. Para gerar cada valor, use seu gerenciador de senhas ou execute `python -c "import secrets; print(secrets.token_urlsafe(32))"` em um terminal privado.
+
+Execute o comando abaixo para criar os quatro perfis, a região, o imóvel, o dispositivo `HIDRO-001` e as 12 leituras iniciais. O comando funciona nas configurações de desenvolvimento e preserva as credenciais já cadastradas.
 
 ```bash
 python manage.py seed_demo
@@ -217,8 +219,7 @@ npm run lint
 ## Observações importantes
 
 - **Banco de dados SQLite:** adequado para execução local e baixa concorrência de escrita; não compartilhe o mesmo arquivo `db.sqlite3` entre múltiplas instâncias simultâneas.
-- **Ambiente de demonstração:** o comando `seed_demo` destina-se apenas a testes locais e cria usuários com credenciais padrão definidas em `hidroscan/management/commands/seed_demo.py`.
 - **Controle de válvulas:** o comando de válvula (`POST /api/dispositivos/{id}/valvula/`) atualiza apenas o estado lógico no banco de dados e registra auditoria, sem integração com hardware físico.
-- **E-mails e verificação de técnicos:** em desenvolvimento, o `console.EmailBackend` imprime o código de verificação diretamente no terminal onde o Django está rodando.
+- **E-mails e verificação de técnicos:** em desenvolvimento, o backend padrão envia os códigos ao terminal local. Em produção, configure um backend de e-mail seguro.
 - **Fuso horário:** o backend persiste e retorna datas em `UTC` (`USE_TZ=True`), cabendo ao frontend a formatação para o horário local.
 - **Autenticação e senhas:** não há fluxo de recuperação de senha no MVP; alterações de senha de usuários podem ser feitas por administradores via Django Admin (`/admin/`).

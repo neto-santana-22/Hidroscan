@@ -1,10 +1,6 @@
-import { apiFetch, ensureCsrf } from './client'
+import { apiFetch } from './client'
 import type { ApiUser } from './types'
 import type { LoginCredentials } from '../types/auth'
-
-export async function getCsrfToken(): Promise<string> {
-    return await ensureCsrf()
-}
 
 export async function login(credentials: LoginCredentials): Promise<ApiUser> {
     return await apiFetch<ApiUser>('/api/auth/login/', {

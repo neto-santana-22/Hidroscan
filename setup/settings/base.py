@@ -13,6 +13,7 @@ environ.Env.read_env(BASE_DIR / ".env")
 
 SECRET_KEY = env("SECRET_KEY")
 DEBUG = env("DEBUG")
+DEMO_SEED_ENABLED = False
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=[])
 
 INSTALLED_APPS = [
@@ -126,7 +127,4 @@ SPECTACULAR_SETTINGS = {
 
 ALERT_CONSUMPTION_THRESHOLD = env("ALERT_CONSUMPTION_THRESHOLD", cast=Decimal, default=Decimal("10.000"))
 
-EMAIL_BACKEND = env(
-    "EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend"
-)
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="noreply@hidroscan.local")

@@ -1,10 +1,17 @@
 from decimal import Decimal
+from io import StringIO
+from os import environ
+from secrets import token_urlsafe
+from unittest.mock import patch
 
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from accounts.models import User
 
+from .management.commands.seed_demo import DEMO_CREDENTIALS
 from .models import Device, Property, Region, RegionAccess
 
 
@@ -150,14 +157,16 @@ class DeviceAdminFormTests(TestCase):
 class SeedDemoCommandTests(TestCase):
     @override_settings(ALERT_CONSUMPTION_THRESHOLD=Decimal("10.000"))
     def test_seed_demo_creates_all_entities_idempotently(self):
-        from django.core.management import call_command
-        from io import StringIO
         from alerts.models import Alert
         from monitoring.models import Reading
 
+        credentials = {name: token_urlsafe(32) for name in DEMO_CREDENTIALS}
         out = StringIO()
-        call_command("seed_demo", stdout=out)
+        with patch.dict(environ, credentials):
+            call_command("seed_demo", stdout=out)
         self.assertIn("seed_demo", out.getvalue())
+        for secret in credentials.values():
+            self.assertNotIn(secret, out.getvalue())
 
         # Verifica existência dos 4 usuários
         self.assertTrue(User.objects.filter(email="admin@hidroscan.local", role=User.Role.ADMINISTRADOR).exists())
@@ -169,7 +178,9 @@ class SeedDemoCommandTests(TestCase):
         region = Region.objects.get(code="central")
         prop = Property.objects.get(name="Condomínio das Águas", region=region)
         device = Device.objects.get(serial_number="HIDRO-001", property=prop)
-        self.assertTrue(device.check_device_key("chave-demo-123"))
+        self.assertTrue(device.check_device_key(credentials["DEMO_DEVICE_KEY"]))
+        admin = User.objects.get(email="admin@hidroscan.local")
+        self.assertTrue(admin.check_password(credentials["DEMO_ADMIN_PASSWORD"]))
 
         # Verifica leituras geradas
         readings_count = Reading.objects.filter(device=device).count()
@@ -181,11 +192,27 @@ class SeedDemoCommandTests(TestCase):
 
         # Idempotência: rodar novamente não duplica nem lança erro
         out2 = StringIO()
-        call_command("seed_demo", stdout=out2)
+        with patch.dict(environ, {name: "" for name in DEMO_CREDENTIALS}):
+            call_command("seed_demo", stdout=out2)
+        self.assertEqual(User.objects.get(pk=admin.pk).password, admin.password)
+        self.assertEqual(Device.objects.get(pk=device.pk).device_key_hash, device.device_key_hash)
         self.assertEqual(Reading.objects.filter(device=device).count(), 12)
         self.assertEqual(User.objects.filter(email="admin@hidroscan.local").count(), 1)
         alert.refresh_from_db()
         self.assertEqual(alert.occurrences_count, 1)
+
+    def test_seed_demo_rolls_back_when_a_credential_is_missing(self):
+        credentials = {name: token_urlsafe(32) for name in DEMO_CREDENTIALS}
+        credentials["DEMO_DEVICE_KEY"] = ""
+        with patch.dict(environ, credentials), self.assertRaisesMessage(CommandError, "DEMO_DEVICE_KEY"):
+            call_command("seed_demo")
+        self.assertFalse(User.objects.exists())
+        self.assertFalse(Device.objects.exists())
+
+    @override_settings(DEMO_SEED_ENABLED=False)
+    def test_seed_demo_is_blocked_outside_development(self):
+        with self.assertRaisesMessage(CommandError, "desenvolvimento"):
+            call_command("seed_demo")
 
 
 class SpaFallbackTests(TestCase):

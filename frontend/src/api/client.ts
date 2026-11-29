@@ -12,14 +12,14 @@ export class ApiClientError extends Error {
     }
 }
 
-export function getCookie(name: string): string | null {
+function getCookie(name: string): string | null {
     if (typeof document === 'undefined') return null
     const match = document.cookie.match(new RegExp('(^|;\\s*)(' + name + ')=([^;]*)'))
     return match ? decodeURIComponent(match[3]) : null
 }
 
 // Garante o cookie csrftoken antes de qualquer requisição que altera dados.
-export async function ensureCsrf(): Promise<string> {
+async function ensureCsrf(): Promise<string> {
     let token = getCookie('csrftoken')
     if (!token) {
         const response = await fetch('/api/auth/csrf/', {
@@ -101,17 +101,4 @@ export async function apiFetch<T>(
     }
 
     return (await response.json()) as T
-}
-
-export async function apiDownload(endpoint: string): Promise<Blob> {
-    const response = await fetch(endpoint, {
-        method: 'GET',
-        credentials: 'include',
-    })
-
-    if (!response.ok) {
-        throw new ApiClientError(`Erro ao baixar arquivo (${response.status})`, response.status)
-    }
-
-    return await response.blob()
 }

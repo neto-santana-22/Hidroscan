@@ -196,7 +196,7 @@ O cálculo de consumo parte de zero para a primeira leitura do dispositivo. Cada
 ### Ajustes e resolução das pendências da etapa 3
 
 - **Limitação de volume e janela de simulação**: o comando `simulate_readings` valida programaticamente e bloqueia parâmetros que excedam o horizonte temporal de 48 horas de leituras históricas (`interval_minutes * (count - 1) > 2880`), prevenindo sobrecarga de simulação e preservando a leveza do SQLite local. Testado com casos válidos e de rejeição por limite.
-- **Carga de dados de demonstração (`seed_demo`)**: implementado comando idempotente `python manage.py seed_demo` em `hidroscan/management/commands/seed_demo.py`. Ele inicializa a base local com os 4 perfis de usuários (`admin@hidroscan.local`, `operador@hidroscan.local`, `tecnico@hidroscan.local` e `morador@hidroscan.local`), cria a Região Central com acessos vinculados, o imóvel de exemplo "Condomínio das Águas", o hidrômetro "HIDRO-001" com chave hasheada (`chave-demo-123`) e gera uma série de 12 leituras horárias crescentes via `registrar_leitura`.
+- **Carga de dados de demonstração (`seed_demo`)**: implementado comando idempotente `python manage.py seed_demo` em `hidroscan/management/commands/seed_demo.py`. Ele inicializa a base local com os 4 perfis de usuários (`admin@hidroscan.local`, `operador@hidroscan.local`, `tecnico@hidroscan.local` e `morador@hidroscan.local`), cria a Região Central com acessos vinculados, o imóvel de exemplo "Condomínio das Águas", o hidrômetro "HIDRO-001" com chave armazenada como hash e gera 12 leituras horárias via `registrar_leitura`.
 - **Cobertura de Testes**: suíte de `monitoring` expandida para 7 testes (incluindo validações do comando `simulate_readings` e bloqueio de janela > 48h) e comando `seed_demo` validado em `hidroscan/tests.py`, totalizando 54 testes automatizados 100% aprovados em todo o projeto.
 
 ### Decisões consolidadas e pendências da etapa 3
@@ -732,6 +732,13 @@ A auditoria do checkout em `staging` encontrou três conflitos abertos no códig
 - As listas de alertas, ordens, solicitações e dispositivos carregam todas as páginas indicadas pela API, preservando os filtros. A visão geral do morador consulta a primeira página para exibir o resumo das solicitações.
 - Os critérios das etapas 6 e 8 refletem a retirada da exportação do MVP. A rota de relatórios continua disponível para consumidores da API. O guia descreve as origens que o Django já confia para o login via Vite.
 - Validação em SQLite em memória com 90 testes aprovados na suíte completa de `pytest` e dois testes adicionais de CSRF para as origens do Vite. `check`, validação OpenAPI, TypeScript e build Vite em memória passaram. O lint registrou 10 avisos e zero erros. O cliente React recuperou 53 registros em cada uma das quatro listas e tratou as respostas de válvula em testes com HTTP simulado.
+
+## Limpeza do repositório e rotação de credenciais — 29/11/2026
+
+- Removidos o URLconf sem referências em `hidroscan/urls.py`, módulos de simulação e exportação sem consumidores no frontend e os arquivos remanescentes do scaffold. A SPA continua servida pelo URLconf principal.
+- O `seed_demo` usa credenciais locais distintas definidas no ambiente ao criar contas e dispositivos. É executado com as configurações de desenvolvimento e preserva credenciais existentes. O backend de e-mail do console continua disponível em desenvolvimento. Produção recusa backends que escrevem mensagens no console ou no sistema de arquivos.
+- Quatro senhas demonstrativas e uma chave de dispositivo expostas anteriormente foram substituídas no SQLite local com autorização. Os novos valores estão no `.env` ignorado pelo Git. O histórico de commits ainda contém os valores antigos.
+- A suíte completa aprovou 94 testes em SQLite em memória. Na cópia em memória do banco local, a API aceitou as novas credenciais nos quatro fluxos de sessão com CSRF e na ingestão, e recusou as anteriores. As verificações do Django, a validação OpenAPI, a checagem de migrações e a coleta de estáticos passaram. O build e o lint passaram com avisos existentes.
 
 ## Sequência recomendada de execução
 
